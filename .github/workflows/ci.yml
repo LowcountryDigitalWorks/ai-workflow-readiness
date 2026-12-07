@@ -43,8 +43,19 @@ jobs:
       - name: Browser tests
         run: npm run test:e2e
 
-      - name: Upload Playwright report
+      - name: Scan Playwright report for private markers
         if: failure()
+        id: report_scan
+        run: |
+          if [ -d playwright-report ]; then
+            find playwright-report -type f > "$RUNNER_TEMP/report-files.txt"
+            while IFS= read -r file; do
+              node scripts/public-metadata-check.mjs "$file"
+            done < "$RUNNER_TEMP/report-files.txt"
+          fi
+
+      - name: Upload Playwright report
+        if: failure() && steps.report_scan.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: playwright-report

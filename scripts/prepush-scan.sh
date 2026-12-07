@@ -191,6 +191,7 @@ report_grep() {
 AGENT_OUT="$TMP/agent.txt"
 BIZ_OUT="$TMP/biz.txt"
 MAIL_OUT="$TMP/mail.txt"
+LINK_OUT="$TMP/links.txt"
 KEY_OUT="$TMP/key.txt"
 ENV_OUT="$TMP/env.txt"
 HOST_OUT="$TMP/host.txt"
@@ -199,6 +200,7 @@ BRANCH_OUT="$TMP/branch.txt"
 : > "$AGENT_OUT"
 : > "$BIZ_OUT"
 : > "$MAIL_OUT"
+: > "$LINK_OUT"
 : > "$KEY_OUT"
 : > "$ENV_OUT"
 : > "$HOST_OUT"
@@ -206,6 +208,11 @@ BRANCH_OUT="$TMP/branch.txt"
 BIZ_NEEDLE=$(printf '%s%s' 'business-' 'operations')
 MAIL_NEEDLE=$(printf '%s%s' '@lowcountrydigitalworks.' 'com')
 HOST_NEEDLE=$(printf '%s%s' 'localhost' ':')
+# Keep these four needles aligned with scripts/public-metadata-check.mjs.
+LINK_NEEDLE=$(printf '%s%s' 'cursor.com/' 'agents')
+BG_NEEDLE=$(printf '%s%s' 'cursor.com/' 'background-agent')
+QUERY_NEEDLE=$(printf '%s%s' 'bcId' '=')
+MARKER_NEEDLE=$(printf '%s%s' 'CURSOR_AGENT_' 'PR_BODY')
 
 set +e
 git grep --cached -I -n -i -E -e '\bbc-[0-9a-f]{8}' -- . > "$AGENT_OUT"
@@ -233,6 +240,17 @@ if [ "$GIT_STATUS" -gt 1 ]; then
   echo 'prepush-scan: git grep failed' >&2
   exit 1
 fi
+
+for needle in "$LINK_NEEDLE" "$BG_NEEDLE" "$QUERY_NEEDLE" "$MARKER_NEEDLE"; do
+  set +e
+  git grep --cached -I -n -i -F -e "$needle" -- . >> "$LINK_OUT"
+  GIT_STATUS=$?
+  set -e
+  if [ "$GIT_STATUS" -gt 1 ]; then
+    echo 'prepush-scan: git grep failed' >&2
+    exit 1
+  fi
+done
 
 set +e
 git grep --cached -I -n -E -e '-----BEGIN (RSA |OPENSSH |EC |DSA |PGP )?PRIVATE KEY-----' -- . > "$KEY_OUT"
@@ -294,11 +312,30 @@ text_scan() {
 text_scan "$MSG_OUT" -n -i -E -e '\bbc-[0-9a-f]{8}' "$TMP/log.txt" "$TMP/branch-name.txt"
 text_scan "$MSG_OUT" -n -i -F -e "$BIZ_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
 text_scan "$MSG_OUT" -n -i -F -e "$MAIL_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
+text_scan "$MSG_OUT" -n -i -F -e "$LINK_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
+text_scan "$MSG_OUT" -n -i -F -e "$BG_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
+text_scan "$MSG_OUT" -n -i -F -e "$QUERY_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
+text_scan "$MSG_OUT" -n -i -F -e "$MARKER_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
 text_scan "$BRANCH_OUT" -n -E -e '-----BEGIN (RSA |OPENSSH |EC |DSA |PGP )?PRIVATE KEY-----' "$TMP/log.txt" "$TMP/branch-name.txt"
+
+echo 'prepush-scan: checking private metadata patterns'
+find "$TMP/tree" -type f > "$TMP/files.txt"
+while IFS= read -r file; do
+  if ! node "$ROOT/scripts/public-metadata-check.mjs" "$file"; then
+    FAILED=1
+  fi
+done < "$TMP/files.txt"
+if ! node "$ROOT/scripts/public-metadata-check.mjs" "$TMP/log.txt"; then
+  FAILED=1
+fi
+if ! node "$ROOT/scripts/public-metadata-check.mjs" "$TMP/branch-name.txt"; then
+  FAILED=1
+fi
 
 report_grep 'an agent-id-shaped string in the staged tree' "$AGENT_OUT"
 report_grep 'a forbidden repository string in the staged tree' "$BIZ_OUT"
 report_grep 'a forbidden email in the staged tree' "$MAIL_OUT"
+report_grep 'a private session or link marker in the staged tree' "$LINK_OUT"
 report_grep 'a private key in the staged tree' "$KEY_OUT"
 report_grep 'a tracked .env file' "$ENV_OUT"
 report_grep 'localhost: in committed config' "$HOST_OUT"
