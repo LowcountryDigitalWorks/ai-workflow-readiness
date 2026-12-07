@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: Apache-2.0
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type Plugin } from 'vitest/config';
+import { validateRubric } from './src/rubric/validate.ts';
+
+function rubricGate(): Plugin {
+  return {
+    name: 'rubric-gate',
+    apply: 'build',
+    buildStart() {
+      const path = fileURLToPath(new URL('./src/rubric/rubric.v1.json', import.meta.url));
+      const raw: unknown = JSON.parse(readFileSync(path, 'utf8'));
+      const result = validateRubric(raw);
+      if (!result.ok) {
+        this.error(`Rubric v1 failed validation:\n${result.errors.join('\n')}`);
+      }
+    },
+  };
+}
+
+export default defineConfig({
+  plugins: [rubricGate()],
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+    hmr: false,
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: 4173,
+    strictPort: true,
+  },
+  build: {
+    sourcemap: false,
+    cssCodeSplit: false,
+    modulePreload: {
+      polyfill: false,
+    },
+  },
+  test: {
+    include: ['tests/**/*.test.ts'],
+    environment: 'node',
+  },
+});
