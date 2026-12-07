@@ -4,7 +4,7 @@ Educational demo. A person chooses one fictional workflow, or starts blank, and 
 
 ## What it is
 
-A local static page for learning how a small rubric can explain an automation idea. The examples are invented shops and clubs. You can change any prefilled answer before the scores are shown. A rule trace lists every rule that fired, what it added or subtracted, and why.
+A local static page for learning how a small rubric can explain an automation idea. The examples are invented shops and clubs. You can change any prefilled answer before the scores are shown. A rule trace lists every rule that fired, what it added or subtracted, and why. From the scores, Print summary opens the browser print dialog. The print view is a one-page summary: the fictional name, the local date at that moment (not stored), the three scores and bands, the recommendation, the main reasons, a HOLD explanation when the recommendation is HOLD, and the educational disclaimer.
 
 ## What it is not
 
@@ -56,15 +56,23 @@ sh scripts/prepush-scan.sh
 
 `npm run check` is the typecheck, lint, unit tests, and production build.
 
-`npm run test:e2e` runs Playwright on Chromium, Firefox, and WebKit, including a phone-sized viewport and a desktop viewport. The run includes an automated axe-core scan and fails on serious or critical violations. That scan is automated checking, not a full accessibility conformance claim. The same run fails if the page requests another origin, reports a content-security-policy violation, or writes to web storage or cookies.
+`npm run test:e2e` runs Playwright on Chromium, Firefox, and WebKit. Desktop projects use the desktop device profiles. Phone-sized projects use a Pixel 5 profile, an iPhone 13 profile, and a Firefox window at 390 by 844. Firefox does not support the mobile device flags the other phone profiles set, so that project sets the viewport only. The run includes an automated axe-core scan of the walkthrough, of each scenario result, and of the print view, and it fails on serious or critical violations. That scan is automated checking, not a full accessibility conformance claim. The same run checks keyboard focus through the flow, screen-reader names on the score cards and the trace toggle, 320px reflow, the widths 360, 390, 768, 1024, and 1440, 200% page zoom, and reduced motion. It fails if the page requests another origin, reports a content-security-policy violation, or writes to web storage or cookies.
+
+`node scripts/public-metadata-check.mjs path/to/file.txt` checks text you are about to publish, such as a pull-request description or a log. See `SECURITY.md`.
 
 `npm run licenses` fails if any installed package uses a license outside the permissive set named in `scripts/license-check.mjs`. Two MPL-2.0 exceptions are documented there, and both are devDependencies that the page does not load: axe-core (and its Playwright helper), because the browser tests require that scan, and lightningcss, because Vite uses it to transform CSS while building.
 
 `sh scripts/prepush-scan.sh` is a local fail-closed scan. It downloads Betterleaks v1.7.4 for Linux x64 from the official GitHub release, checks the archive SHA256 against the digest on the GitHub release API, and scans the tree and the outgoing commits on this machine. It does not upload the repository.
 
-## Not in this version
+## Security and hosting
 
-The layout is usable on a phone and on a wide window, and it is not a full visual pass. The print stylesheet is a basic one-page summary. Browser and accessibility evidence here is the automated Playwright matrix, not a broader manual review. There is no separate security document yet beyond the license, the content security policy, and the local pre-push scan.
+`SECURITY.md` describes the threat model, each content-security-policy directive, the pre-push scan, the public metadata check, the dependency and license rules, and how to report a vulnerability through GitHub private vulnerability reporting.
+
+`hosting/_headers` is an example for a host that reads the Cloudflare Pages or Netlify header file. `hosting/headers.md` and `hosting/github-pages.md` explain those headers. GitHub Pages cannot set them. This repository does not deploy and does not enable Pages.
+
+## Outside this repository
+
+A manual review with assistive technology is not part of the automated browser matrix. The header files are examples until a host that can send them is chosen. There is no release tag.
 
 ## License and scope
 
