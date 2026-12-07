@@ -13,6 +13,7 @@ export default defineConfig({
   timeout: 30_000,
   use: {
     baseURL,
+    // Keep traces, video, and screenshots off so a failure report stays a summary.
     trace: 'off',
     video: 'off',
     screenshot: 'off',
@@ -28,6 +29,7 @@ export default defineConfig({
     { name: 'firefox-desktop', use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit-desktop', use: { ...devices['Desktop Safari'] } },
     { name: 'chromium-mobile', use: { ...devices['Pixel 5'] } },
+    { name: 'firefox-mobile', use: { browserName: 'firefox', viewport: { width: 390, height: 844 } } },
     { name: 'webkit-mobile', use: { ...devices['iPhone 13'] } },
   ],
 });

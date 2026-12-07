@@ -52,7 +52,7 @@ test('completes a fictional scenario and shows three separate scores', async ({ 
 test('shows HOLD for the children scenario without hiding the scores', async ({ page }) => {
   await completePrefilled(page, 'Buttonlark Homework Club');
   await expect(page.locator('[data-recommendation]')).toHaveAttribute('data-recommendation', 'HOLD');
-  await expect(page.locator('p', { hasText: 'forces HOLD regardless of the three scores' })).toBeVisible();
+  await expect(page.locator('.screen-results p', { hasText: 'forces HOLD regardless of the three scores' })).toBeVisible();
   await expect(page.locator('#score-opportunity')).toBeVisible();
   await expect(page.locator('#score-readiness')).toBeVisible();
   await expect(page.locator('#score-risk')).toBeVisible();
