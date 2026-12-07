@@ -133,6 +133,10 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       go({ screen: 'start' }, null);
       return;
     }
+    if (action === 'print') {
+      window.print();
+      return;
+    }
     if (action === 'trace') {
       const body = document.getElementById('trace-body');
       if (!body) return;
@@ -155,6 +159,11 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     }
     const hint = document.getElementById('q-hint');
     if (hint && hasSelection(state.answers, criterion)) hint.textContent = '';
+  });
+
+  window.addEventListener('beforeprint', () => {
+    const date = document.getElementById('print-date');
+    if (date) date.textContent = localDateStamp();
   });
 
   render(null);
@@ -307,7 +316,7 @@ function renderResults(main: HTMLElement, rubric: Rubric, state: ResultState): v
   const result = evaluate(rubric, state.answers);
   const copy = rubric.recommendationCopy[result.recommendation];
   const traceLabel = `Show the rule trace (${result.trace.length} lines)`;
-  main.append(
+  const screen = el('div', { className: 'screen-results' },
     scenario
       ? el('p', { className: 'eyebrow', text: `Fictional example · ${scenario.family}` })
       : el('p', { className: 'eyebrow', text: 'Your selections' }),
@@ -347,6 +356,11 @@ function renderResults(main: HTMLElement, rubric: Rubric, state: ResultState): v
     el('div', { className: 'nav no-print' },
       el('button', {
         className: 'secondary',
+        text: 'Print summary',
+        attrs: { type: 'button', 'data-action': 'print' },
+      }),
+      el('button', {
+        className: 'secondary',
         text: 'Review answers',
         attrs: { type: 'button', 'data-action': 'review' },
       }),
@@ -356,6 +370,87 @@ function renderResults(main: HTMLElement, rubric: Rubric, state: ResultState): v
       }),
     ),
   );
+  main.append(renderPrintSheet(rubric, scenario, result), screen);
+}
+
+function localDateStamp(): string {
+  return new Date().toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+
+function briefWhy(text: string): string {
+  const match = /^[\s\S]*?[.!?](?:\s|$)/.exec(text);
+  return (match ? match[0] : text).trim();
+}
+
+function summaryLines(rubric: Rubric, result: Evaluation): string[] {
+  const lines: string[] = [];
+  for (const entry of result.trace) {
+    if (entry.kind === 'hold-flag') lines.push(briefWhy(entry.why));
+  }
+  const ranked = result.trace
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => entry.kind === 'selection' || entry.kind === 'unknown' || entry.kind === 'unanswered')
+    .filter(({ entry }) => entry.contribution !== 0)
+    .sort((a, b) => Math.abs(b.entry.contribution) - Math.abs(a.entry.contribution) || a.index - b.index)
+    .slice(0, 3)
+    .sort((a, b) => a.index - b.index);
+  for (const { entry } of ranked) {
+    const scoreTitle = entry.score ? rubric.scoreCopy[entry.score].title : '';
+    const amount = entry.score
+      ? `${scoreTitle} ${entry.contribution > 0 ? `+${entry.contribution}` : entry.contribution}. `
+      : '';
+    lines.push(`${amount}${briefWhy(entry.why)}`);
+  }
+  return lines;
+}
+
+function renderPrintSheet(
+  rubric: Rubric,
+  scenario: Scenario | undefined,
+  result: Evaluation,
+): HTMLElement {
+  const copy = rubric.recommendationCopy[result.recommendation];
+  const sheet = el('article', {
+    className: 'print-sheet',
+    attrs: { id: 'print-summary', 'aria-labelledby': 'print-title' },
+  },
+  el('p', { className: 'print-kicker', text: 'Educational demo' }),
+  el('h1', { text: 'AI Workflow Readiness', attrs: { id: 'print-title' } }),
+  el('h2', { text: scenario ? scenario.business : 'Blank workflow', attrs: { id: 'print-scenario' } }),
+  el('p', { text: localDateStamp(), attrs: { id: 'print-date' } }),
+  el('h2', { text: 'Recommendation' }),
+  el('p', {
+    className: `rec rec-${result.recommendation.toLowerCase()}`,
+    text: copy.title,
+  }),
+  el('p', { text: result.decision.why }),
+  el('h2', { text: 'Three separate scores' }),
+  el('ul', { className: 'print-scores' }, ...SCORE_NAMES.map((score) => {
+    const block = result[score];
+    return el('li', { className: 'print-score' },
+      el('span', { className: 'print-score-name', text: rubric.scoreCopy[score].title }),
+      el('strong', { text: String(block.score) }),
+      el('span', { text: `Band: ${block.band}` }),
+    );
+  })),
+  el('h2', { text: 'Main reasons' }),
+  el('ol', { attrs: { id: 'print-reasons' } }, ...summaryLines(rubric, result).map((line) => el('li', { text: line }))),
+  );
+  if (result.recommendation === 'HOLD') {
+    sheet.append(
+      el('h2', { text: 'Why this is HOLD', attrs: { id: 'print-hold-title' } }),
+      el('p', { text: result.decision.why, attrs: { id: 'print-hold' } }),
+    );
+  }
+  sheet.append(el('p', {
+    attrs: { id: 'print-disclaimer' },
+    text: 'This is an educational demo and not professional, legal, or compliance advice.',
+  }));
+  return sheet;
 }
 
 function scoreCard(rubric: Rubric, result: Evaluation, score: ScoreName): HTMLElement {
