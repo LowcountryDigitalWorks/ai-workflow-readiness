@@ -47,7 +47,6 @@ h1, h2, h3, .rec, .num, .print-score strong {
   font-family: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, serif;
   font-weight: 650;
   line-height: 1.2;
-  text-wrap: balance;
 }
 
 h1 { font-size: var(--step-3); margin: var(--space-1) 0 var(--space-3); }
@@ -255,6 +254,7 @@ legend { font-weight: 700; padding: 0 var(--space-1); }
 
 .scores {
   display: grid;
+  align-items: stretch;
   gap: var(--space-3);
 }
 

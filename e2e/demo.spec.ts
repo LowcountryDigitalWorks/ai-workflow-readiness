@@ -223,11 +223,17 @@ test('stacks scores on a narrow viewport and places them in a row on a wide one'
   const readiness = await page.locator('#score-readiness').boundingBox();
   expect(opportunity).not.toBeNull();
   expect(readiness).not.toBeNull();
-  if (!opportunity || !readiness) return;
+  const risk = await page.locator('#score-risk').boundingBox();
+  expect(risk).not.toBeNull();
+  if (!opportunity || !readiness || !risk) return;
   if (testInfo.project.name.includes('mobile')) {
     expect(readiness.y).toBeGreaterThan(opportunity.y + opportunity.height - 2);
+    expect(risk.y).toBeGreaterThan(readiness.y + readiness.height - 2);
   } else {
-    expect(Math.abs(readiness.y - opportunity.y)).toBeLessThan(8);
+    const row = Math.max(opportunity.height, readiness.height, risk.height) * 0.5;
+    expect(Math.abs(readiness.y - opportunity.y)).toBeLessThan(row);
+    expect(Math.abs(risk.y - opportunity.y)).toBeLessThan(row);
     expect(readiness.x).toBeGreaterThan(opportunity.x + 20);
+    expect(risk.x).toBeGreaterThan(readiness.x + 20);
   }
 });
