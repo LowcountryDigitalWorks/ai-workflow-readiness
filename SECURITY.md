@@ -53,32 +53,54 @@ The print summary calls `window.print()` from this site's script. That stays ins
 
 `scripts/prepush-scan.sh` is a local fail-closed gate. Run it and require exit 0 before every push.
 
-It downloads Betterleaks v1.7.4 for Linux x64 from the official GitHub release, checks the archive SHA256 against the digest on the GitHub release API, and scans on this machine. It scans the tree at `HEAD` and the outgoing commit range, including commit messages. It does not upload the repository, and it does not send candidates to a live validation service.
+The gate binds one outgoing identity before it scans. Run it yourself and it uses the current branch tip. A detached HEAD is refused. When Git calls it as a pre-push hook, it reads the outgoing refs from standard input. It refuses a malformed revision, a ref that does not point at the stated commit, a value that is not a commit, and a remote base commit that is not available locally. The scanned object is that commit and its tree. Staged changes and uncommitted files are not the scanned object.
 
-The same script also rejects:
+It downloads Betterleaks v1.7.4 for Linux x64 from the official GitHub release, checks the archive SHA256 against the digest on the GitHub release API, and scans on this machine. The tree scan exports that commit. The history scan uses a clean checkout of that commit and the outgoing range: the remote base when the hook supplies one, `origin/main` when you run the script yourself and that ref exists, otherwise the history reachable from the outgoing commit. It does not upload the repository, and it does not send candidates to a live validation service.
+
+The same gate also rejects, in that commit's files, ref name, and outgoing commit messages:
 
 - ids shaped like `bc-` plus eight hexadecimal characters
 - agent-session links and background-agent links on `cursor.com`
 - an agent id query parameter
 - the automation marker that wraps generated pull-request text
-- a private internal repository name, a company email address, private keys, tracked `.env` files, and `localhost:` in committed config
+- a private internal repository name, a company email address, and private keys
 
-The allowlist for those extra checks is empty. Needles that would match this script itself are assembled at runtime so the checker does not contain the contiguous strings.
+Tracked `.env` paths and a loopback host with a port are checked on the outgoing tree. The loopback check reads committed config and workflow files, not the working copy. The allowlist for those extra checks is empty. Needles that would match the scripts themselves are assembled at runtime so the checkers do not contain the contiguous strings. A match prints a label. It does not print the matched text.
 
-If the digest cannot be fetched, the archive does not match, the scanner errors, or a pattern matches, the script exits non-zero. Do not push.
+If the identity is ambiguous, the digest cannot be fetched, the archive does not match, the scanner errors, or a pattern matches, the script exits non-zero. Do not push.
 
 ## Public metadata check
 
-`scripts/public-metadata-check.mjs` is a dependency-free Node script for text that is about to be published outside git: pull-request text, a comment, a log, or an artifact. It looks for the same private patterns as the pre-push scan.
+`scripts/public-metadata-check.mjs` is a dependency-free Node script for text that is about to be published. Pass `--scope` as `text` (the default), `pr`, `report`, `artifact`, or `tree`. Those scopes use one prose set:
+
+- ids shaped like `bc-` plus eight hexadecimal characters
+- agent-session links and background-agent links on `cursor.com`
+- an agent id query parameter
+- the automation marker that wraps generated pull-request text
+- a private internal repository name, a company email address, and a private-key block
+
+Tracked env filenames and the loopback host in committed config are not prose rules. `scripts/prepush-bind.mjs` applies those to the outgoing tree. Putting them in the prose set would make ordinary documentation look like a finding, so the scopes stay separate. None of the scopes drops a pattern another prose scope checks.
 
 ```sh
-node scripts/public-metadata-check.mjs path/to/file.txt
+node scripts/public-metadata-check.mjs --scope pr path/to/file.txt
+node scripts/public-metadata-check.mjs --scope report path/to/file.txt
+node scripts/public-metadata-check.mjs --scope artifact path/to/file.txt
 node scripts/public-metadata-check.mjs < path/to/file.txt
 ```
 
-Exit 0 means none of those patterns matched. Exit 1 means one did. The failure names a label. It does not print the matched text. Exit 2 means no file and no piped text were provided.
+Exit 0 means none of those patterns matched. Exit 1 means one did. The failure names a label. It does not print the matched text. Exit 2 means the scope is unknown, or no file and no piped text were provided.
 
-Continuous integration runs this script on the Playwright report when browser tests fail, before that report can be uploaded. The upload is the Playwright HTML report only, and only after that scan exits 0. Traces, video, and screenshots are off, and the Playwright config does not pass an environment block into the report, so a report is not a place for tokens or environment variables.
+Continuous integration runs this script with `--scope report` on the Playwright report when browser tests fail, before that report can be uploaded. The upload is the Playwright HTML report only, and only after that scan exits 0. Traces, video, and screenshots are off, and the Playwright config does not pass an environment block into the report, so a report is not a place for tokens or environment variables.
+
+## Project checks
+
+`.github/workflows/ci.yml` runs on pull requests when they are opened, updated, reopened, or marked ready for review, and on pushes to `main`. Draft pull requests run the same checks. A pull-request update cancels only that pull request's in-progress run. A push to `main` is not cancelled.
+
+The workflow token can read repository contents. The CodeQL job can also write security events. Checkout does not persist credentials. The workflow does not use `pull_request_target` or `workflow_run`, does not inherit secrets, and does not request a self-hosted or larger runner. Actions and reusable workflows are pinned to full commits.
+
+`npm ci` installs from the lockfile. The dependency scan calls the shared npm scanner with network queries off and with no approved-findings file. The secret scan calls the shared history and tree scanner with canary verification on and the isolated runner off. On a pull request it passes that event's base and head commits. On a push to `main` the shared scanner uses the pushed commit. The CodeQL job analyzes JavaScript and TypeScript.
+
+The four jobs are `check`, `dependency-scan`, `secret-scan`, and `codeql`.
 
 ## Dependencies and licenses
 
@@ -97,7 +119,8 @@ Report a vulnerability through GitHub private vulnerability reporting for this r
 ## Known limitations
 
 - The meta policy cannot enforce `frame-ancestors`. A host has to send the header.
-- The files in `hosting/` are examples. Nothing in this repository applies them.
+- The files in `hosting/` are examples. `npm run build` copies `hosting/_headers` to the build root without changing its bytes. Nothing in this repository publishes that directory or applies the headers.
+- This repository does not set branch protection or required status checks. A pull request runs the workflow in that pull request. A passing check name is not a separate attestation from a protected default branch.
 - GitHub Pages cannot set custom response headers.
 - The automated browser scans are checks, not an accessibility conformance claim.
 - The print view is a one-page summary generated when the scores are on screen. The date is the local date at that time. It is not stored.

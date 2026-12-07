@@ -8,8 +8,17 @@ import { describe, expect, it } from 'vitest';
 
 const script = join(process.cwd(), 'scripts/public-metadata-check.mjs');
 
-function run(input: string, file?: string): { status: number | null; stderr: string } {
-  const result = spawnSync(process.execPath, file ? [script, file] : [script], {
+const scopes = ['text', 'pr', 'report', 'artifact', 'tree'] as const;
+
+function run(
+  input: string,
+  file?: string,
+  scope?: string,
+): { status: number | null; stderr: string } {
+  const args = [script];
+  if (scope) args.push('--scope', scope);
+  if (file) args.push(file);
+  const result = spawnSync(process.execPath, args, {
     input: file ? undefined : input,
     encoding: 'utf8',
   });
@@ -22,11 +31,25 @@ const samples = [
   { label: 'background-agent-link', text: ['https://', 'cursor.com/', 'background-agent'].join('') },
   { label: 'agent-query', text: `https://example.test/path?${'bcId'}${'='}1` },
   { label: 'pr-body-marker', text: ['<!-- ', 'CURSOR_AGENT_', 'PR_BODY', ' -->'].join('') },
+  { label: 'internal-repository', text: ['see ', 'business-', 'operations', ' for context'].join('') },
+  { label: 'company-email', text: ['mail ', 'dev', '@lowcountrydigitalworks.', 'com'].join('') },
+  {
+    label: 'private-key',
+    text: ['-----BEGIN ', 'RSA ', 'PRIVATE KEY-----'].join(''),
+  },
 ];
+
+const cleanSurfaces: Record<(typeof scopes)[number], string> = {
+  text: 'Educational demo. Fictional scenarios. Three separate scores.',
+  pr: 'Summary of the draft. Selection-only walkthrough. No stored answers.',
+  report: '<html><title>Browser report</title><p>passed</p></html>',
+  artifact: 'check step\nexit 0\n',
+  tree: 'export const answer = 1;\n',
+};
 
 describe('public metadata check', () => {
   it('accepts ordinary educational copy from stdin and from a file', () => {
-    const text = 'Educational demo. Fictional scenarios. Three separate scores.';
+    const text = cleanSurfaces.text;
     expect(run(text).status).toBe(0);
     const dir = mkdtempSync(join(tmpdir(), 'metadata-'));
     try {
@@ -58,8 +81,41 @@ describe('public metadata check', () => {
     }
   });
 
-  it('does not treat nearby words as a private pattern', () => {
-    const text = ['cursor.com', 'agents', 'background-agent', 'bcId', 'bc-abcd', 'CURSOR_AGENT'].join(' ');
-    expect(run(text).status).toBe(0);
+  it('keeps each publish surface on the prose set', () => {
+    for (const scope of scopes) {
+      expect(run(cleanSurfaces[scope], undefined, scope).status, scope).toBe(0);
+      for (const sample of samples) {
+        const denied = run(sample.text, undefined, scope);
+        expect(denied.status, `${scope}:${sample.label}`).toBe(1);
+        expect(denied.stderr).toContain(sample.label);
+        expect(denied.stderr).not.toContain(sample.text);
+      }
+    }
+  });
+
+  it('does not treat nearby words as a private pattern on any surface', () => {
+    const text = [
+      'cursor.com',
+      'agents',
+      'background-agent',
+      'bcId',
+      'bc-abcd',
+      'CURSOR_AGENT',
+      'business',
+      'operations',
+      'example.com',
+      'BEGIN',
+      'PRIVATE',
+    ].join(' ');
+    for (const scope of scopes) {
+      expect(run(text, undefined, scope).status, scope).toBe(0);
+    }
+  });
+
+  it('rejects an unknown scope without echoing it', () => {
+    const result = run('plain', undefined, 'other-surface');
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('unknown scope');
+    expect(result.stderr).not.toContain('other-surface');
   });
 });

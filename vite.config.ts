@@ -1,8 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vitest/config';
 import { validateRubric } from './src/rubric/validate.ts';
+
+function copyHostingHeaders(): Plugin {
+  let destination = '';
+  return {
+    name: 'copy-hosting-headers',
+    apply: 'build',
+    configResolved(config) {
+      destination = resolve(config.root, config.build.outDir, '_headers');
+    },
+    writeBundle() {
+      const source = fileURLToPath(new URL('./hosting/_headers', import.meta.url));
+      mkdirSync(dirname(destination), { recursive: true });
+      copyFileSync(source, destination);
+    },
+  };
+}
 
 function rubricGate(): Plugin {
   return {
@@ -20,7 +37,7 @@ function rubricGate(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [rubricGate()],
+  plugins: [rubricGate(), copyHostingHeaders()],
   server: {
     host: '127.0.0.1',
     port: 5173,

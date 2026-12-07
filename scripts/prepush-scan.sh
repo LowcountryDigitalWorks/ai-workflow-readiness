@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Fail closed before push. Downloads Betterleaks from its official GitHub
 # release, checks the archive against the digest on the release API, and
-# scans this repository locally. Repository contents are not uploaded.
+# scans the outgoing commit on this machine. Repository contents are not uploaded.
+# The scanned object is the outgoing ref, commit, and tree. The index and the
+# worktree are not scanned.
 
 set -eu
 
@@ -32,10 +34,36 @@ ROOT=$(git rev-parse --show-toplevel) || {
 cd "$ROOT"
 
 TMP=$(mktemp -d)
+WORKTREES=''
 cleanup() {
+  if [ -n "${ROOT:-}" ]; then
+    for wt in $WORKTREES; do
+      git -C "$ROOT" worktree remove --force "$wt" >/dev/null 2>&1 || true
+    done
+  fi
   rm -rf "$TMP"
 }
 trap cleanup EXIT INT HUP TERM
+
+is_sha() {
+  printf '%s' "$1" | grep -Eq '^[0-9a-f]{40}$'
+}
+
+BIND_OUT="$TMP/outgoing.txt"
+set +e
+node "$ROOT/scripts/prepush-bind.mjs" --check > "$BIND_OUT"
+BIND_STATUS=$?
+set -e
+if [ "$BIND_STATUS" -ne 0 ]; then
+  echo 'prepush-scan: outgoing commit was not accepted. Not pushing.' >&2
+  exit 1
+fi
+
+if [ ! -s "$BIND_OUT" ]; then
+  echo 'prepush-scan: no outgoing commits'
+  echo 'prepush-scan: exit 0'
+  exit 0
+fi
 
 echo 'prepush-scan: fetching Betterleaks release digest'
 if ! curl -fsSL --retry 3 --retry-delay 2 \
@@ -131,216 +159,86 @@ title = "prepush-default"
 useDefault = true
 EOF
 
-if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
-  RANGE='origin/main..HEAD'
-else
-  RANGE='HEAD'
-fi
-
 FAILED=0
 
-echo 'prepush-scan: scanning the tree at HEAD'
-mkdir -p "$TMP/tree"
-if ! git archive --format=tar HEAD | tar -x -C "$TMP/tree"; then
-  echo 'prepush-scan: could not export HEAD. Not pushing.' >&2
-  exit 1
-fi
-if ! "$BIN" detect \
-  --no-git \
-  --source "$TMP/tree" \
-  --config "$TMP/betterleaks.toml" \
-  --redact=100 \
-  --ignore-gitleaks-allow \
-  --no-banner \
-  --exit-code 1
-then
-  echo 'prepush-scan: Betterleaks reported a finding in the tree. Not pushing.' >&2
-  FAILED=1
-fi
-
-echo "prepush-scan: scanning commit range $RANGE"
-if ! "$BIN" detect \
-  --source "$ROOT" \
-  --log-opts="$RANGE" \
-  --config "$TMP/betterleaks.toml" \
-  --redact=100 \
-  --ignore-gitleaks-allow \
-  --no-banner \
-  --exit-code 1
-then
-  echo 'prepush-scan: Betterleaks reported a finding in commit history. Not pushing.' >&2
-  FAILED=1
-fi
-
-# Confirmed allowlist: none.
-# localhost: is checked only in committed config files. Vite in this repo
-# does not set a localhost URL, so there is nothing to allow.
-# The search needles below are assembled so this script can look for them
-# without storing the contiguous strings in the file it scans.
-
-report_grep() {
-  label=$1
-  output=$2
-  if [ -s "$output" ]; then
-    echo "prepush-scan: found $label" >&2
-    cat "$output" >&2
-    FAILED=1
-  fi
-}
-
-AGENT_OUT="$TMP/agent.txt"
-BIZ_OUT="$TMP/biz.txt"
-MAIL_OUT="$TMP/mail.txt"
-LINK_OUT="$TMP/links.txt"
-KEY_OUT="$TMP/key.txt"
-ENV_OUT="$TMP/env.txt"
-HOST_OUT="$TMP/host.txt"
-MSG_OUT="$TMP/messages.txt"
-BRANCH_OUT="$TMP/branch.txt"
-: > "$AGENT_OUT"
-: > "$BIZ_OUT"
-: > "$MAIL_OUT"
-: > "$LINK_OUT"
-: > "$KEY_OUT"
-: > "$ENV_OUT"
-: > "$HOST_OUT"
-
-BIZ_NEEDLE=$(printf '%s%s' 'business-' 'operations')
-MAIL_NEEDLE=$(printf '%s%s' '@lowcountrydigitalworks.' 'com')
-HOST_NEEDLE=$(printf '%s%s' 'localhost' ':')
-# Keep these four needles aligned with scripts/public-metadata-check.mjs.
-LINK_NEEDLE=$(printf '%s%s' 'cursor.com/' 'agents')
-BG_NEEDLE=$(printf '%s%s' 'cursor.com/' 'background-agent')
-QUERY_NEEDLE=$(printf '%s%s' 'bcId' '=')
-MARKER_NEEDLE=$(printf '%s%s' 'CURSOR_AGENT_' 'PR_BODY')
-
-set +e
-git grep --cached -I -n -i -E -e '\bbc-[0-9a-f]{8}' -- . > "$AGENT_OUT"
-GIT_STATUS=$?
-set -e
-if [ "$GIT_STATUS" -gt 1 ]; then
-  echo 'prepush-scan: git grep failed' >&2
-  exit 1
-fi
-
-set +e
-git grep --cached -I -n -i -F -e "$BIZ_NEEDLE" -- . > "$BIZ_OUT"
-GIT_STATUS=$?
-set -e
-if [ "$GIT_STATUS" -gt 1 ]; then
-  echo 'prepush-scan: git grep failed' >&2
-  exit 1
-fi
-
-set +e
-git grep --cached -I -n -i -F -e "$MAIL_NEEDLE" -- . > "$MAIL_OUT"
-GIT_STATUS=$?
-set -e
-if [ "$GIT_STATUS" -gt 1 ]; then
-  echo 'prepush-scan: git grep failed' >&2
-  exit 1
-fi
-
-for needle in "$LINK_NEEDLE" "$BG_NEEDLE" "$QUERY_NEEDLE" "$MARKER_NEEDLE"; do
-  set +e
-  git grep --cached -I -n -i -F -e "$needle" -- . >> "$LINK_OUT"
-  GIT_STATUS=$?
-  set -e
-  if [ "$GIT_STATUS" -gt 1 ]; then
-    echo 'prepush-scan: git grep failed' >&2
-    exit 1
-  fi
-done
-
-set +e
-git grep --cached -I -n -E -e '-----BEGIN (RSA |OPENSSH |EC |DSA |PGP )?PRIVATE KEY-----' -- . > "$KEY_OUT"
-GIT_STATUS=$?
-set -e
-if [ "$GIT_STATUS" -gt 1 ]; then
-  echo 'prepush-scan: git grep failed' >&2
-  exit 1
-fi
-
-set +e
-git ls-files | grep -E '(^|/)\.env($|\.)' > "$ENV_OUT"
-ENV_STATUS=$?
-set -e
-if [ "$ENV_STATUS" -gt 1 ]; then
-  echo 'prepush-scan: could not list tracked files' >&2
-  exit 1
-fi
-
-for config in \
-  vite.config.ts \
-  playwright.config.ts \
-  eslint.config.js \
-  tsconfig.json \
-  tsconfig.pure.json \
-  package.json \
-  .nvmrc \
-  .github/workflows/ci.yml
-do
-  if [ -f "$config" ]; then
-    set +e
-    grep -n -F "$HOST_NEEDLE" "$config" >> "$HOST_OUT"
-    HOST_STATUS=$?
-    set -e
-    if [ "$HOST_STATUS" -gt 1 ]; then
-      echo 'prepush-scan: config grep failed' >&2
+while IFS= read -r line || [ -n "$line" ]; do
+  [ -n "$line" ] || continue
+  case "$line" in
+    OUTGOING\ ref=*\ commit=*\ tree=*\ base=*) ;;
+    *)
+      echo 'prepush-scan: ambiguous identity (manifest). Not pushing.' >&2
       exit 1
-    fi
-  fi
-done
-
-git log "$RANGE" --format='%H%n%B%n' > "$TMP/log.txt"
-BRANCH=$(git rev-parse --abbrev-ref HEAD)
-printf '%s\n' "$BRANCH" > "$TMP/branch-name.txt"
-
-text_scan() {
-  outfile=$1
-  shift
-  set +e
-  grep "$@" >> "$outfile"
-  status=$?
-  set -e
-  if [ "$status" -gt 1 ]; then
-    echo 'prepush-scan: commit message scan failed' >&2
+      ;;
+  esac
+  rest=${line#OUTGOING ref=}
+  ref=${rest%% commit=*}
+  rest=${rest#* commit=}
+  commit=${rest%% tree=*}
+  rest=${rest#* tree=}
+  tree=${rest%% base=*}
+  base=${rest#* base=}
+  if ! is_sha "$commit" || ! is_sha "$tree"; then
+    echo 'prepush-scan: ambiguous identity (manifest). Not pushing.' >&2
     exit 1
   fi
-}
+  if [ "$base" != '-' ] && ! is_sha "$base"; then
+    echo 'prepush-scan: ambiguous identity (manifest). Not pushing.' >&2
+    exit 1
+  fi
+  resolved=$(git rev-parse --verify "${commit}^{commit}")
+  actual_tree=$(git rev-parse --verify "${commit}^{tree}")
+  if [ "$resolved" != "$commit" ] || [ "$actual_tree" != "$tree" ]; then
+    echo 'prepush-scan: ambiguous identity (tree-mismatch). Not pushing.' >&2
+    exit 1
+  fi
 
-text_scan "$MSG_OUT" -n -i -E -e '\bbc-[0-9a-f]{8}' "$TMP/log.txt" "$TMP/branch-name.txt"
-text_scan "$MSG_OUT" -n -i -F -e "$BIZ_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
-text_scan "$MSG_OUT" -n -i -F -e "$MAIL_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
-text_scan "$MSG_OUT" -n -i -F -e "$LINK_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
-text_scan "$MSG_OUT" -n -i -F -e "$BG_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
-text_scan "$MSG_OUT" -n -i -F -e "$QUERY_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
-text_scan "$MSG_OUT" -n -i -F -e "$MARKER_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
-text_scan "$BRANCH_OUT" -n -E -e '-----BEGIN (RSA |OPENSSH |EC |DSA |PGP )?PRIVATE KEY-----' "$TMP/log.txt" "$TMP/branch-name.txt"
-
-echo 'prepush-scan: checking private metadata patterns'
-find "$TMP/tree" -type f > "$TMP/files.txt"
-while IFS= read -r file; do
-  if ! node "$ROOT/scripts/public-metadata-check.mjs" "$file"; then
+  echo "prepush-scan: ref $ref commit $commit tree $tree"
+  rm -rf "$TMP/tree"
+  mkdir -p "$TMP/tree"
+  if ! git archive --format=tar "$commit" | tar -x -C "$TMP/tree"; then
+    echo 'prepush-scan: could not export the outgoing commit. Not pushing.' >&2
+    exit 1
+  fi
+  if ! "$BIN" detect \
+    --no-git \
+    --source "$TMP/tree" \
+    --config "$TMP/betterleaks.toml" \
+    --redact=100 \
+    --ignore-gitleaks-allow \
+    --no-banner \
+    --exit-code 1
+  then
+    echo 'prepush-scan: Betterleaks reported a finding in the outgoing tree. Not pushing.' >&2
     FAILED=1
   fi
-done < "$TMP/files.txt"
-if ! node "$ROOT/scripts/public-metadata-check.mjs" "$TMP/log.txt"; then
-  FAILED=1
-fi
-if ! node "$ROOT/scripts/public-metadata-check.mjs" "$TMP/branch-name.txt"; then
-  FAILED=1
-fi
 
-report_grep 'an agent-id-shaped string in the staged tree' "$AGENT_OUT"
-report_grep 'a forbidden repository string in the staged tree' "$BIZ_OUT"
-report_grep 'a forbidden email in the staged tree' "$MAIL_OUT"
-report_grep 'a private session or link marker in the staged tree' "$LINK_OUT"
-report_grep 'a private key in the staged tree' "$KEY_OUT"
-report_grep 'a tracked .env file' "$ENV_OUT"
-report_grep 'localhost: in committed config' "$HOST_OUT"
-report_grep 'a forbidden string in commit messages or the branch name' "$MSG_OUT"
-report_grep 'a private key in commit messages or the branch name' "$BRANCH_OUT"
+  if [ "$base" = '-' ]; then
+    RANGE=$commit
+  else
+    RANGE="$base..$commit"
+  fi
+  WT="$TMP/wt-$commit"
+  if ! git worktree add --detach "$WT" "$commit"; then
+    echo 'prepush-scan: could not check out the outgoing commit. Not pushing.' >&2
+    exit 1
+  fi
+  WORKTREES="$WORKTREES $WT"
+  echo "prepush-scan: scanning commit range $RANGE"
+  if ! "$BIN" detect \
+    --source "$WT" \
+    --log-opts="$RANGE" \
+    --config "$TMP/betterleaks.toml" \
+    --redact=100 \
+    --ignore-gitleaks-allow \
+    --no-banner \
+    --exit-code 1
+  then
+    echo 'prepush-scan: Betterleaks reported a finding in outgoing history. Not pushing.' >&2
+    FAILED=1
+  fi
+  git -C "$ROOT" worktree remove --force "$WT"
+  WORKTREES=''
+done < "$BIND_OUT"
 
 if [ "$FAILED" -ne 0 ]; then
   echo 'prepush-scan: failed. Not pushing.' >&2

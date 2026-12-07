@@ -2,7 +2,7 @@
 
 These files are examples for a static host. This repository does not deploy, and it does not turn hosting on.
 
-`_headers` is the Cloudflare Pages and Netlify file format. Put it at the site root if a host of that kind is used later. It is not wired up here.
+`_headers` is the Cloudflare Pages and Netlify file format. Put it at the site root if a host of that kind is used later. `npm run build` copies this file to the build root byte for byte. It is not wired to a host here.
 
 ## Content-Security-Policy
 
