@@ -278,12 +278,23 @@ git log "$RANGE" --format='%H%n%B%n' > "$TMP/log.txt"
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
 printf '%s\n' "$BRANCH" > "$TMP/branch-name.txt"
 
-set +e
-grep -n -i -E '\bbc-[0-9a-f]{8}' "$TMP/log.txt" "$TMP/branch-name.txt" > "$MSG_OUT"
-grep -n -i -F "$BIZ_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt" >> "$MSG_OUT"
-grep -n -i -F "$MAIL_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt" >> "$MSG_OUT"
-grep -n -E '-----BEGIN (RSA |OPENSSH |EC |DSA |PGP )?PRIVATE KEY-----' "$TMP/log.txt" "$TMP/branch-name.txt" >> "$BRANCH_OUT"
-set -e
+text_scan() {
+  outfile=$1
+  shift
+  set +e
+  grep "$@" >> "$outfile"
+  status=$?
+  set -e
+  if [ "$status" -gt 1 ]; then
+    echo 'prepush-scan: commit message scan failed' >&2
+    exit 1
+  fi
+}
+
+text_scan "$MSG_OUT" -n -i -E -e '\bbc-[0-9a-f]{8}' "$TMP/log.txt" "$TMP/branch-name.txt"
+text_scan "$MSG_OUT" -n -i -F -e "$BIZ_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
+text_scan "$MSG_OUT" -n -i -F -e "$MAIL_NEEDLE" "$TMP/log.txt" "$TMP/branch-name.txt"
+text_scan "$BRANCH_OUT" -n -E -e '-----BEGIN (RSA |OPENSSH |EC |DSA |PGP )?PRIVATE KEY-----' "$TMP/log.txt" "$TMP/branch-name.txt"
 
 report_grep 'an agent-id-shaped string in the staged tree' "$AGENT_OUT"
 report_grep 'a forbidden repository string in the staged tree' "$BIZ_OUT"
