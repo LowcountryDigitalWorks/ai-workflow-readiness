@@ -4,7 +4,7 @@ Educational demo. A person chooses one fictional workflow, or starts blank, and 
 
 ## What it is
 
-A local static page for learning how a small rubric can explain an automation idea. The examples are invented shops and clubs. You can change any prefilled answer before the scores are shown. A rule trace lists every rule that fired, what it added or subtracted, and why. From the scores, Print summary opens the browser print dialog. The print view is a one-page summary: the fictional name, the local date at that moment (not stored), the three scores and bands, the recommendation, the main reasons, a HOLD explanation when the recommendation is HOLD, and the educational disclaimer.
+A local static page for learning how a small rubric can explain an automation idea. The examples are invented shops and clubs. You can change any prefilled answer before the scores are shown. A rule trace lists every rule that fired, what it added or subtracted, and why. From the scores, Print summary opens the browser print dialog. The print view is a one-page summary: the fictional name, the local date at that moment (not stored), the three scores and bands, the recommendation, an educational next step for that recommendation, the main reasons, a HOLD explanation when the recommendation is HOLD, and the educational disclaimer.
 
 ## What it is not
 
@@ -24,9 +24,9 @@ The order is the constant `PRECEDENCE_STEPS` in `src/rubric/types.ts`. The same 
 
 1. **sensitive-or-high-impact-flag.** Health information, legal matters or legal decisions, financial decisions about a person, information about children, employment decisions about a person, or a safety-critical step. HOLD, even when opportunity and readiness are high and risk is low.
 2. **risk-at-or-above-hold-threshold.** Risk is 65 or higher. HOLD. There is no gap between the pilot risk maximum (64) and this line.
-3. **proceed-if-thresholds-met.** Opportunity is at least 70, readiness is at least 70, and risk is at most 40. PROCEED.
+3. **proceed-if-thresholds-met.** Opportunity is at least 70, readiness is at least 70, and risk is at most 40. The low band ends at 39, so a risk of 40 is moderate and still meets this bar. PROCEED.
 4. **pilot-if-thresholds-met.** Opportunity is at least 50, readiness is at least 45, and risk is at most 64. PILOT.
-5. **prepare.** Anything else. PREPARE.
+5. **prepare.** Opportunity or readiness missed the pilot bar, while risk stayed at 64 or below and no hold flag fired. Risk above 64 is already HOLD. PREPARE.
 
 Invoices and payment status raise risk. They are not, by themselves, a financial decision about a person, and they do not force HOLD.
 

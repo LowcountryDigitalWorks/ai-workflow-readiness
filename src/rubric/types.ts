@@ -25,6 +25,11 @@ export type PrecedenceStep = (typeof PRECEDENCE_STEPS)[number];
 export interface TextBlock {
   title: string;
   summary: string;
+  nextAction?: string;
+}
+
+export interface RecommendationCopy extends TextBlock {
+  nextAction: string;
 }
 
 export interface Band {
@@ -89,7 +94,7 @@ export interface Rubric {
   unrecognized: PenaltyRule;
   criteria: RubricCriterion[];
   scoreCopy: Record<ScoreName, TextBlock>;
-  recommendationCopy: Record<Recommendation, TextBlock>;
+  recommendationCopy: Record<Recommendation, RecommendationCopy>;
 }
 
 export type ValidationResult =

@@ -69,6 +69,44 @@ async function tabTo(page: Page, match: (name: string) => boolean, limit = 40): 
   throw new Error('focus target was not reached');
 }
 
+const outcomes = [
+  ['Plimwort Salon', 'PROCEED'],
+  ['Quillbark Outfitters', 'PILOT'],
+  ['Kettlewhim Pottery', 'PREPARE'],
+  ['Buttonlark Homework Club', 'HOLD'],
+] as const;
+
+test('each outcome shows the same educational next step on screen and in print', async ({ page }) => {
+  const seen = new Set<string>();
+  for (const [business, recommendation] of outcomes) {
+    await page.emulateMedia({ media: 'screen' });
+    await completePrefilled(page, business);
+    await expect(page.locator('[data-recommendation]')).toHaveAttribute('data-recommendation', recommendation);
+    const screen = page.locator('.screen-results #next-action');
+    await expect(screen).toBeVisible();
+    const text = ((await screen.textContent()) ?? '').replace(/\s+/g, ' ').trim();
+    expect(text.length).toBeGreaterThan(40);
+    expect(text).toMatch(/^Educational next step:/);
+    expect(text.toLowerCase()).toContain('classroom exercise');
+    const printed = ((await page.locator('#print-next-action').textContent()) ?? '').replace(/\s+/g, ' ').trim();
+    expect(printed).toBe(text);
+    seen.add(text);
+    if (recommendation === 'PROCEED') {
+      const summary = page.locator('.screen-results');
+      await expect(summary).not.toContainText(/low range/i);
+      await expect(summary).toContainText('a risk of 40 is moderate');
+    }
+    if (recommendation === 'PREPARE') {
+      const summary = page.locator('.screen-results');
+      await expect(summary).not.toContainText(/above the pilot line without reaching HOLD/i);
+      await expect(summary).toContainText('does not describe risk above the pilot line and short of HOLD');
+      await expect(summary).toContainText('64');
+      await expect(summary).toContainText('65');
+    }
+  }
+  expect(seen.size).toBe(outcomes.length);
+});
+
 test('print summary names the workflow, scores, and disclaimer on one page', async ({ page }) => {
   await completePrefilled(page, 'Plimwort Salon');
   await expect(page.locator('#print-hold')).toHaveCount(0);

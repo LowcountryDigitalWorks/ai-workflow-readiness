@@ -84,19 +84,23 @@
   "recommendationCopy": {
     "PROCEED": {
       "title": "PROCEED",
-      "summary": "Opportunity and readiness both clear the stricter bar, and risk stays in the low range, with no sensitive-data or high-impact flag. This is the strongest label in the demo. It is a teaching result, not a deployment approval."
+      "summary": "Opportunity and readiness both clear the stricter bar, and risk is at most 40, with no sensitive-data or high-impact flag. The low band ends at 39, so a risk of 40 is moderate and still meets this bar. This is the strongest label in the demo. It is a teaching result, not a deployment approval.",
+      "nextAction": "Educational next step: name who would check a draft before it left this fictional shop. A classroom exercise, not approval to deploy."
     },
     "PILOT": {
       "title": "PILOT",
-      "summary": "There is enough opportunity to learn from a small trial, and risk is under the hold line, but the answers do not clear the stricter proceed bar."
+      "summary": "There is enough opportunity to learn from a small trial, and risk is under the hold line, but the answers do not clear the stricter proceed bar.",
+      "nextAction": "Educational next step: pick one repeated slice for a supervised classroom trial and see which score missed PROCEED. A classroom exercise, not a launch."
     },
     "PREPARE": {
       "title": "PREPARE",
-      "summary": "The answers do not clear the pilot bar. The trace shows what lowered readiness, what kept opportunity modest, or what left risk above the pilot line without reaching HOLD."
+      "summary": "The answers miss the pilot bar on opportunity or readiness. Risk of 65 or more is already HOLD, one point above the pilot maximum of 64, so this label does not describe risk above the pilot line and short of HOLD. The trace shows which opportunity or readiness answer fell short.",
+      "nextAction": "Educational next step: change the fictional opportunity or readiness answer that missed the pilot bar, then score it again. A classroom exercise, not a sign-off."
     },
     "HOLD": {
       "title": "HOLD",
-      "summary": "The demo stops at HOLD. A sensitive-data or high-impact flag is selected, or the risk score is at or above the hold threshold. The three scores stay visible and are not blended."
+      "summary": "The demo stops at HOLD. A sensitive-data or high-impact flag is selected, or the risk score is at or above the hold threshold. The three scores stay visible and are not blended.",
+      "nextAction": "Educational next step: leave the flagged or high-risk step with a person and read the trace for the flag or score that forced HOLD. A classroom exercise, not a waiver."
     }
   },
   "criteria": [

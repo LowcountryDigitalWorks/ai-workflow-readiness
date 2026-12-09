@@ -11,6 +11,8 @@ import {
   type PenaltyRule,
   type PrecedenceStep,
   type QuestionInput,
+  type Recommendation,
+  type RecommendationCopy,
   type Rubric,
   type RubricCriterion,
   type RubricOption,
@@ -43,6 +45,7 @@ function readTextBlock(
   value: unknown,
   path: string,
   errors: string[],
+  requireNextAction = false,
 ): TextBlock | null {
   if (!isRecord(value)) {
     errors.push(`${path} must be an object with title and summary`);
@@ -50,8 +53,15 @@ function readTextBlock(
   }
   if (!nonEmpty(value.title)) errors.push(`${path}.title must be a non-empty string`);
   if (!nonEmpty(value.summary)) errors.push(`${path}.summary must be a non-empty string`);
-  if (!nonEmpty(value.title) || !nonEmpty(value.summary)) return null;
-  return { title: value.title.trim(), summary: value.summary.trim() };
+  if (requireNextAction && !nonEmpty(value.nextAction)) {
+    errors.push(`${path}.nextAction must be a non-empty string`);
+  }
+  if (!nonEmpty(value.title) || !nonEmpty(value.summary) || (requireNextAction && !nonEmpty(value.nextAction))) {
+    return null;
+  }
+  const block: TextBlock = { title: value.title.trim(), summary: value.summary.trim() };
+  if (nonEmpty(value.nextAction)) block.nextAction = value.nextAction.trim();
+  return block;
 }
 
 function readPenalty(value: unknown, path: string, errors: string[]): PenaltyRule | null {
@@ -364,6 +374,27 @@ function readCopyMap<T extends string>(
   return ok ? copy : null;
 }
 
+function readRecommendationMap(
+  value: unknown,
+  errors: string[],
+): Record<Recommendation, RecommendationCopy> | null {
+  if (!isRecord(value)) {
+    errors.push('recommendationCopy must be an object');
+    return null;
+  }
+  const copy = {} as Record<Recommendation, RecommendationCopy>;
+  let ok = true;
+  for (const key of RECOMMENDATIONS) {
+    const block = readTextBlock(value[key], `recommendationCopy.${key}`, errors, true);
+    if (!block?.nextAction) {
+      ok = false;
+      continue;
+    }
+    copy[key] = { title: block.title, summary: block.summary, nextAction: block.nextAction };
+  }
+  return ok ? copy : null;
+}
+
 export function validateRubric(input: unknown): ValidationResult {
   const errors: string[] = [];
   if (!isRecord(input)) {
@@ -430,12 +461,7 @@ export function validateRubric(input: unknown): ValidationResult {
   }
 
   const scoreCopy = readCopyMap(input.scoreCopy, SCORE_NAMES, 'scoreCopy', errors);
-  const recommendationCopy = readCopyMap(
-    input.recommendationCopy,
-    RECOMMENDATIONS,
-    'recommendationCopy',
-    errors,
-  );
+  const recommendationCopy = readRecommendationMap(input.recommendationCopy, errors);
 
   if (
     errors.length > 0 ||

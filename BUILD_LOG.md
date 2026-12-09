@@ -17,3 +17,9 @@ Local checks on this date: typecheck, lint, 37 unit tests, the production build,
 The pre-push gate now binds the outgoing commit and refuses an ambiguous ref. Prose checks cover pull-request, report, and artifact text. The production build copies the example header file to the build root unchanged. Project CI pins the dependency, secret-history, and CodeQL workflows, keeps draft pull requests in the run, and does not cancel a push to main.
 
 Local checks on this date: typecheck, lint, 56 unit tests, the production build, 84 Playwright tests (14 on each of Chromium, Firefox, and WebKit desktop, and on Chromium, Firefox, and WebKit phone viewports), the production dependency audit (no findings), and the license check (134 packages, no runtime dependencies). Axe scans reported no serious or critical violations. The print summary test passed. The release-artifact test matched `hosting/_headers` byte for byte.
+
+## 2026-12-09 — outcome wording
+
+PROCEED now says a risk of 40 is moderate and still meets the bar. PREPARE now says the miss is in opportunity or readiness, and that risk of 65 or more is already HOLD. Each recommendation has one educational next step on the screen and in the print summary. Thresholds and bands are unchanged.
+
+Local checks on this date: typecheck, lint, 61 unit tests, the production build, 90 Playwright tests (15 on each of Chromium, Firefox, and WebKit desktop, and on Chromium, Firefox, and WebKit phone viewports), the production dependency audit (no findings), and the license check (134 packages, no runtime dependencies). Axe scans reported no serious or critical violations. The print summary still fits on one page.

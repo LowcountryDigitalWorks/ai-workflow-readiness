@@ -330,6 +330,7 @@ function renderResults(main: HTMLElement, rubric: Rubric, state: ResultState): v
       }),
       el('p', { text: result.decision.why }),
       el('p', { text: copy.summary }),
+      el('p', { text: copy.nextAction, attrs: { id: 'next-action' } }),
     ),
     el('section', { attrs: { 'aria-labelledby': 'scores-title' } },
       el('h2', { text: 'Three separate scores', attrs: { id: 'scores-title' } }),
@@ -428,6 +429,7 @@ function renderPrintSheet(
     text: copy.title,
   }),
   el('p', { text: result.decision.why }),
+  el('p', { text: copy.nextAction, attrs: { id: 'print-next-action' } }),
   el('h2', { text: 'Three separate scores' }),
   el('ul', { className: 'print-scores' }, ...SCORE_NAMES.map((score) => {
     const block = result[score];
