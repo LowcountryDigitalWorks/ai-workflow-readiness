@@ -52,10 +52,20 @@ export interface ExplorerQuestion {
 export interface ExplorerStep {
   index: number;
   step: PrecedenceStep;
+  heading: string;
   recommendation: Recommendation;
   sequencingGroup: SequencingGroup;
   detail: string;
 }
+
+/** Plain-language ladder titles. The rule id stays on `step`. */
+const STEP_HEADING: Record<PrecedenceStep, string> = {
+  'sensitive-or-high-impact-flag': 'Sensitive or high-impact information → HOLD',
+  'risk-at-or-above-hold-threshold': 'Risk at or above the hold line → HOLD',
+  'proceed-if-thresholds-met': 'Opportunity, readiness, and risk clear the proceed bar → PROCEED',
+  'pilot-if-thresholds-met': 'Enough to learn from a small trial → PILOT',
+  prepare: 'Opportunity or readiness missed the pilot bar → PREPARE',
+};
 
 export interface ExplorerCatalog {
   rubricVersion: string;
@@ -112,6 +122,7 @@ export function explorerCatalog(rubric: Rubric): ExplorerCatalog {
       return {
         index: index + 1,
         step,
+        heading: STEP_HEADING[step],
         recommendation: described.recommendation,
         sequencingGroup: SEQUENCING_BY_STEP[step],
         detail: described.detail,

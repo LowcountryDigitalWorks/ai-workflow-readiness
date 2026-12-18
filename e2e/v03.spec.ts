@@ -142,7 +142,7 @@ test('previews the step that clears a HOLD flag', async ({ page }) => {
 
 test('jumps to the next unanswered question and counts not sure', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Start with a blank workflow', exact: true }).click();
+  await page.getByRole('button', { name: 'Score my own workflow (start blank)', exact: true }).click();
   await expect(page.locator('#completion-count')).toHaveText('0 answered, 9 blank, 0 not sure');
   await page.getByRole('button', { name: 'Next unanswered', exact: true }).click();
   await expect(page.locator('#progress-label')).toHaveText('Question 2 of 9');

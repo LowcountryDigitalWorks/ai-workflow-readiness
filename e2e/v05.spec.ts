@@ -74,7 +74,7 @@ test('warns beside a path step that would clear HOLD', async ({ page }) => {
 
 test('keeps question navigation compact on a phone', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Start with a blank workflow', exact: true }).click();
+  await page.getByRole('button', { name: 'Score my own workflow (start blank)', exact: true }).click();
   await expect(page.locator('.site-header')).toHaveClass(/is-compact/);
   await expect(page.locator('.site-header .lede')).toBeHidden();
   await expect(page.locator('.progress-row')).toContainText('Question 1 of 9');
