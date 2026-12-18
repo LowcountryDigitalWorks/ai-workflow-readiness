@@ -107,6 +107,63 @@ export const scenarios: readonly Scenario[] = [
       information: ['children'],
     },
   },
+  {
+    id: 'bramblewick-general',
+    title: 'Vendor invoice reconciliation',
+    business: 'Bramblewick General',
+    family: 'Vendor invoice reconciliation',
+    summary:
+      'Clerks at this fictional general store match vendor invoices to delivery notes many times a day. The fields are the same each time, the routine is written, and a person checks every match before it is filed. A wrong amount could change what the store pays. The notes mention invoices and payment status, not a decision about a person’s credit.',
+    answers: {
+      frequency: 'many-per-day',
+      repetition: 'mostly-same',
+      documentation: 'used-sop',
+      'input-stability': 'same-fields',
+      'staff-grip': 'follow',
+      review: 'every-item',
+      impact: 'outcome-could-change',
+      destination: 'internal',
+      information: ['ordinary', 'invoices'],
+    },
+  },
+  {
+    id: 'pebblewick-scoop',
+    title: 'Seasonal shift scheduling',
+    business: 'Pebblewick Scoop',
+    family: 'Seasonal shift scheduling',
+    summary:
+      'Managers at this fictional seasonal ice-cream shop draft the weekly shift sheet. The work mixes a repeated form with judgment about the busy hours. Some notes exist, and a person reviews a sample of the drafts. The sheet stays in the shop. The manager still decides who works, so this is not an employment decision about a person.',
+    answers: {
+      frequency: 'several-per-week',
+      repetition: 'mixed',
+      documentation: 'some-notes',
+      'input-stability': 'mostly-similar',
+      'staff-grip': 'gaps',
+      review: 'sample',
+      impact: 'might-be-seen',
+      destination: 'internal',
+      information: ['ordinary'],
+    },
+  },
+  {
+    id: 'hearthline-hardware',
+    title: 'Internal FAQ drafting',
+    business: 'Hearthline Hardware',
+    family: 'Internal FAQ and knowledge-base drafting',
+    summary:
+      'Floor staff at this fictional hardware store draft answers for a shop FAQ from questions that repeat all day. A written routine exists, a person checks every draft, and the drafts stay on the staff shelf. The notes are ordinary operations text.',
+    answers: {
+      frequency: 'many-per-day',
+      repetition: 'mostly-same',
+      documentation: 'used-sop',
+      'input-stability': 'mostly-similar',
+      'staff-grip': 'follow',
+      review: 'every-item',
+      impact: 'easy-to-fix',
+      destination: 'internal',
+      information: ['ordinary'],
+    },
+  },
 ];
 
 export function scenarioById(id: string): Scenario | undefined {

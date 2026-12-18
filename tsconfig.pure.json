@@ -6,6 +6,7 @@
   },
   "include": [
     "src/engine/**/*.ts",
+    "src/plan/**/*.ts",
     "src/rubric/**/*.ts",
     "src/scenarios/**/*.ts"
   ]

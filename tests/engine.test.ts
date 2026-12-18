@@ -64,13 +64,43 @@ const expected: Record<
     bands: { opportunity: 'moderate', readiness: 'high', risk: 'low' },
   },
   // 34+28+18=80; readiness 110; risk 4+8+4+22=38, HOLD on the children flag
-  'buttonlark-homework-club': {
+    'buttonlark-homework-club': {
     opportunity: 80,
     readiness: 100,
     risk: 38,
     readinessRaw: 110,
     recommendation: 'HOLD',
     step: 'sensitive-or-high-impact-flag',
+    bands: { opportunity: 'high', readiness: 'high', risk: 'low' },
+  },
+  // 34+28+18=80; readiness 40+24+12+18+16=110; risk 4+(14*2)+4+3+8=47
+  'bramblewick-general': {
+    opportunity: 80,
+    readiness: 100,
+    risk: 47,
+    readinessRaw: 110,
+    recommendation: 'PILOT',
+    step: 'pilot-if-thresholds-met',
+    bands: { opportunity: 'high', readiness: 'high', risk: 'moderate' },
+  },
+  // 22+16+12=50; readiness 40+12+6+10+6=74; risk 14+(8*2)+4+3=37
+  'pebblewick-scoop': {
+    opportunity: 50,
+    readiness: 74,
+    risk: 37,
+    readinessRaw: 74,
+    recommendation: 'PILOT',
+    step: 'pilot-if-thresholds-met',
+    bands: { opportunity: 'moderate', readiness: 'high', risk: 'low' },
+  },
+  // 34+28+12=74; readiness 40+24+6+18+16=104; risk 4+(4*2)+4+3=19
+  'hearthline-hardware': {
+    opportunity: 74,
+    readiness: 100,
+    risk: 19,
+    readinessRaw: 104,
+    recommendation: 'PROCEED',
+    step: 'proceed-if-thresholds-met',
     bands: { opportunity: 'high', readiness: 'high', risk: 'low' },
   },
 };
@@ -89,15 +119,31 @@ function scenario(id: string): Answers {
 
 describe('scenarios', () => {
   it('covers the workflow families and includes a HOLD example', () => {
+    expect(scenarios).toHaveLength(8);
     expect(scenarios.map((item) => item.family)).toEqual([
       'Appointment reminders and scheduling',
       'Inbound inquiry triage',
       'Invoicing and bookkeeping follow-up',
       'Internal document and SOP search',
       'Notes about children',
+      'Vendor invoice reconciliation',
+      'Seasonal shift scheduling',
+      'Internal FAQ and knowledge-base drafting',
     ]);
     const results = scenarios.map((item) => evaluate(rubric, item.answers));
     expect(results.some((result) => result.recommendation === 'HOLD')).toBe(true);
+    const newcomers = ['bramblewick-general', 'pebblewick-scoop', 'hearthline-hardware'];
+    const profile = (id: string) => {
+      const result = evaluate(rubric, scenario(id));
+      return `${result.opportunity.score}/${result.readiness.score}/${result.risk.score}/${result.recommendation}`;
+    };
+    const added = newcomers.map((id) => profile(id));
+    expect(new Set(added).size).toBe(added.length);
+    const earlier = scenarios
+      .map((item) => item.id)
+      .filter((id) => !newcomers.includes(id))
+      .map((id) => profile(id));
+    for (const item of added) expect(earlier).not.toContain(item);
   });
 
   it.each(scenarios.map((item) => item.id))('scores %s from the fixture', (id) => {

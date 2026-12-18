@@ -23,3 +23,9 @@ Local checks on this date: typecheck, lint, 56 unit tests, the production build,
 PROCEED now says a risk of 40 is moderate and still meets the bar. PREPARE now says the miss is in opportunity or readiness, and that risk of 65 or more is already HOLD. Each recommendation has one educational next step on the screen and in the print summary. Thresholds and bands are unchanged.
 
 Local checks on this date: typecheck, lint, 61 unit tests, the production build, 90 Playwright tests (15 on each of Chromium, Firefox, and WebKit desktop, and on Chromium, Firefox, and WebKit phone viewports), the production dependency audit (no findings), and the license check (134 packages, no runtime dependencies). Axe scans reported no serious or critical violations. The print summary still fits on one page.
+
+## 2026-12-18 — v0.2 what-if and comparison
+
+Eight fictional workflows. A what-if keeps the current selections as a fixed baseline and shows the change in each score, the recommendation, and the rules. Two scenarios can be compared the same way. The scores stay on their own rows. The print summary adds a three-line pre-pilot checklist taken from the selections. Markdown and JSON summaries download from memory. A triggered HOLD step, or a rule-trace line, opens the question behind it.
+
+Local checks on this date: typecheck, lint, 76 unit tests, the production build, 138 Playwright tests (23 on each of Chromium, Firefox, and WebKit desktop, and on Chromium, Firefox, and WebKit phone viewports), the production dependency audit (no findings), and the license check (134 packages, no runtime dependencies). Axe scans reported no serious or critical violations. The print summary still fits on one page. Summary downloads reported no content-security-policy violations.
