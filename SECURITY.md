@@ -4,9 +4,9 @@ AI Workflow Readiness is a static educational page. It runs in the browser from 
 
 ## Threat model
 
-The page is one workflow walkthrough. A person selects options. The scoring functions run locally and keep the three scores separate. Selections live in memory for that tab and are not written to web storage, cookies, or a server.
+The page walks through one workflow at a time and can queue up to four of those workflows in the tab. A person selects options. The scoring functions, the portfolio order, the rubric reference, and the downgrade check run locally and keep the three scores separate. Selections live in memory for that tab and are not written to web storage, cookies, or a server.
 
-Download summary builds a Markdown or JSON file in memory and hands it to the browser as a blob URL. The file contains the current selections, the three separate scores, the recommendation, and the checklist. A what-if or comparison file also contains the baseline selections and the per-score change. The page does not send that file anywhere and does not write it to web storage.
+Download summary, and the portfolio Markdown and JSON downloads, build a file in memory and hand it to the browser as a blob URL. A summary file contains the current selections, the three separate scores, the recommendation, and the checklist. A what-if or comparison file also contains the baseline selections and the per-score change. A portfolio file contains each queued workflow's three scores, recommendation, sequencing group, and HOLD blockers. The page does not send that file anywhere and does not write it to web storage.
 
 What this page is built to resist:
 

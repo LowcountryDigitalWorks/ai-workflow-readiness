@@ -38,7 +38,17 @@ export interface CompareState {
   rightId: string;
 }
 
-export type AppState = StartState | QuestionState | ResultState | WhatIfState | CompareState;
+export interface PortfolioState {
+  screen: 'portfolio';
+}
+
+export type AppState = StartState | QuestionState | ResultState | WhatIfState | CompareState | PortfolioState;
+
+export interface QueueState {
+  count: number;
+  limit: number;
+  queued: boolean;
+}
 
 export function copyAnswers(answers: Answers): AnswerMap {
   const next: AnswerMap = {};

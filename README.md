@@ -1,6 +1,6 @@
 # AI Workflow Readiness
 
-Educational demo. A person chooses one fictional workflow, or starts blank, and answers with selections only. The page shows three separate scores — opportunity, readiness, and risk — each from 0 to 100 with a band, plus one recommendation: PROCEED, PILOT, PREPARE, or HOLD. The scores are never blended into one number. Two workflows can be compared side by side, and a what-if keeps the current answers as a fixed baseline while one selection changes. A path forward lists up to three selection changes that would move the recommendation to a stronger tier. A link can carry those selections in the page hash.
+Educational demo. A person chooses one fictional workflow, or starts blank, and answers with selections only. The page shows three separate scores — opportunity, readiness, and risk — each from 0 to 100 with a band, plus one recommendation: PROCEED, PILOT, PREPARE, or HOLD. The scores are never blended into one number. Two workflows can be compared side by side, and a what-if keeps the current answers as a fixed baseline while one selection changes. A path forward lists up to three selection changes that would move the recommendation to a stronger tier. For PROCEED and PILOT, a short list shows single selection changes that would weaken it. Up to four workflows can sit in an in-memory portfolio, grouped by the precedence step that fired. A link can carry selections in the page hash. How scoring works reads the rubric on the page.
 
 ## What it is
 
@@ -47,6 +47,24 @@ The pre-pilot checklist is three sentences from the selected review, destination
 When the recommendation is already PROCEED and risk is in the low band, the page shows "Ready for bounded pilot" and the guardrails to keep: no sensitive-data or high-impact option, the review step, the destination, the information limits, and the risk score. PROCEED with moderate risk (a score of 40) keeps the same guardrails and says the risk is still within the proceed bar.
 
 If no set of three changes can move the recommendation, the page says so and leaves the selections as they are.
+
+## What could downgrade this
+
+`fragilityChecks` in `src/engine/fragility.ts` runs only when the recommendation is PROCEED or PILOT. It tries each legal change to a single question and keeps changes that move the recommendation to a weaker tier: PROCEED toward PILOT, PREPARE, or HOLD, or PILOT toward PREPARE or HOLD. It keeps at most three, one question each, with the larger drop first. Each score is reported as its own before and after value. Choosing a change opens what-if with that one change against the current selections. PREPARE and HOLD do not get this list. Precedence stays in `PRECEDENCE_STEPS`, and the three scores are not added together.
+
+## Portfolio
+
+The portfolio holds at most four workflows. Add one from the fictional list on the portfolio screen, or add the selections currently on screen, including a what-if draft. The queue stays in the tab. Nothing is written to web storage. Each row shows the three scores and bands, the recommendation, the HOLD blockers that are active (a fired flag, and the risk line when risk is at or above the hold threshold), and a sequencing group. The group is the label of the precedence step that fired:
+
+- `proceed-if-thresholds-met` and `pilot-if-thresholds-met` are **Pilot First**.
+- `prepare` is **Prepare Next**.
+- `sensitive-or-high-impact-flag` and `risk-at-or-above-hold-threshold` are **Hold / Rescope**.
+
+The page lists Pilot First, then Prepare Next, then Hold / Rescope. Inside a group, a stronger recommendation comes first, then lower risk, then higher opportunity, then higher readiness. Remove drops a row. Reload in walkthrough opens that workflow at question 1. Download portfolio Markdown and Download portfolio JSON build the matrix with `Blob` and a blob URL. The file does not add the three scores together.
+
+## How scoring works
+
+How scoring works opens a reference read from `rubric.v1.json` and `PRECEDENCE_STEPS`. It shows the baselines, the band ranges, the proceed, pilot, and risk-hold thresholds, the unanswered and unrecognized readiness penalties, the five precedence steps in order with the sequencing group for each step, the hard-stop flag text, and every option's opportunity, readiness, and risk delta. A delta is the option effect multiplied by the question weight, which is what the scorer adds. Buttons switch the section, the question, and a filter for one score or for hard-stop options. There is no text field.
 
 ## Selection link
 
