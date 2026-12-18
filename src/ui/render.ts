@@ -818,7 +818,7 @@ function renderPrintSheet(
         el('span', { className: 'print-score-name', text: rubric.scoreCopy[score].title }),
         el('strong', { text: String(block.score) }),
         el('span', { className: 'print-outof', text: '/ 100' }),
-        el('span', { text: `Band: ${block.band}` }),
+        el('span', { className: 'print-band', text: `Band: ${block.band}` }),
       );
     })),
   ),

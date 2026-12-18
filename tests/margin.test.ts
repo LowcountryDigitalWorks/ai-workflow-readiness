@@ -87,8 +87,12 @@ describe('decision margins', () => {
       expect(report.recommendation).toBe(result.recommendation);
       expect(report.gate.step).toBe(result.decision.step);
       expect(report.gate.index).toBeGreaterThan(0);
-      expect(report.gate.detail).toContain(result.decision.step);
-      expect(report.gate.detail).toContain('PRECEDENCE_STEPS');
+      expect(report.gate.detail).toContain(`Step ${report.gate.index} of the decision ladder`);
+      expect(report.gate.detail).toContain(report.gate.title);
+      expect(report.gate.detail).not.toContain('PRECEDENCE_STEPS');
+      expect(report.gate.detail).not.toContain('proceed-if-thresholds-met');
+      expect(result.decision.why).not.toContain('PRECEDENCE_STEPS');
+      expect(result.decision.why).not.toContain('proceed-if-thresholds-met');
       expect(report.scores.map((score) => score.score)).toEqual([...SCORE_NAMES]);
       for (const score of report.scores) {
         expect(score.text).toBe(thresholdGap(score.score, result[score.score].score, rubric.thresholds));
