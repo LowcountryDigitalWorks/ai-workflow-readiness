@@ -103,10 +103,8 @@ describe('portfolio JSON import', () => {
 
   it('strips prototype keys and still loads a valid portfolio', () => {
     const document = portfolioDocument(rubric, [source('plimwort-salon')]);
-    const text = portfolioJson(document).replace(
-      '{',
-      '{"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}},',
-    );
+    const json = portfolioJson(document);
+    const text = `{"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}},${json.slice(1)}`;
     const imported = importPortfolio(rubric, text);
     expect(imported.status).toBe('applied');
     expect(imported.items[0]?.label).toBe('Plimwort Salon');
