@@ -1,10 +1,10 @@
 # AI Workflow Readiness
 
-Educational demo. A person chooses one fictional workflow, or starts blank, and answers with selections only. The page shows three separate scores — opportunity, readiness, and risk — each from 0 to 100 with a band, plus one recommendation: PROCEED, PILOT, PREPARE, or HOLD. The scores are never blended into one number.
+Educational demo. A person chooses one fictional workflow, or starts blank, and answers with selections only. The page shows three separate scores — opportunity, readiness, and risk — each from 0 to 100 with a band, plus one recommendation: PROCEED, PILOT, PREPARE, or HOLD. The scores are never blended into one number. Two workflows can be compared side by side, and a what-if keeps the current answers as a fixed baseline while one selection changes.
 
 ## What it is
 
-A local static page for learning how a small rubric can explain an automation idea. The examples are invented shops and clubs. You can change any prefilled answer before the scores are shown. A rule trace lists every rule that fired, what it added or subtracted, and why. From the scores, Print summary opens the browser print dialog. The print view is a one-page summary: the fictional name, the local date at that moment (not stored), the three scores and bands, the recommendation, an educational next step for that recommendation, the main reasons, a HOLD explanation when the recommendation is HOLD, and the educational disclaimer.
+A local static page for learning how a small rubric can explain an automation idea. The examples are invented shops and clubs. You can change any prefilled answer before the scores are shown. A rule trace lists every rule that fired, what it added or subtracted, and why. A line in that trace, and a triggered HOLD step, opens the question that produced it so the selection can be changed in what-if. From the scores, Print summary opens the browser print dialog. The print view is a one-page summary: the fictional name, the local date at that moment (not stored), the three scores and bands, the recommendation, an educational next step for that recommendation, the main reasons, a pre-pilot checklist taken from the selections (an oversight checkpoint, an approval owner, and a fallback trigger), a HOLD explanation when the recommendation is HOLD, and the educational disclaimer. Download Markdown and Download JSON build that summary in memory and start a file download. Nothing is stored and nothing is sent.
 
 ## What it is not
 
@@ -29,6 +29,16 @@ The order is the constant `PRECEDENCE_STEPS` in `src/rubric/types.ts`. The same 
 5. **prepare.** Opportunity or readiness missed the pilot bar, while risk stayed at 64 or below and no hold flag fired. Risk above 64 is already HOLD. PREPARE.
 
 Invoices and payment status raise risk. They are not, by themselves, a financial decision about a person, and they do not force HOLD.
+
+## What-if and comparison
+
+What-if copies the current selections into a baseline and leaves that copy fixed. Changing one question scores the draft again. The page shows each score as baseline, current, and the change (current minus baseline), then the recommendation change, then the rules that were added, removed, or changed. It does not add the three scores together.
+
+Compare two scenarios uses the same difference. The left list is the baseline and the right list is the comparison. Both lists contain only the fictional workflows.
+
+## Checklist and download
+
+The pre-pilot checklist is three sentences from the selected review, destination, information, and flags, plus the risk score. It is a classroom list, not a sign-off. The Markdown and JSON downloads contain the selections, the three scores and bands, the recommendation, the checklist, and the main reasons. A what-if or comparison download also contains the baseline selections and the per-score change. The file is built with `Blob` and a blob URL. The page does not call another origin to create it.
 
 ## Run locally
 

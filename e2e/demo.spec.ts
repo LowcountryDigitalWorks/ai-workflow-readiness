@@ -219,11 +219,24 @@ test('ships the required content security policy and no inline scripts', async (
 
 test('stacks scores on a narrow viewport and places them in a row on a wide one', async ({ page }, testInfo: TestInfo) => {
   await completePrefilled(page, 'Plimwort Salon');
-  const opportunity = await page.locator('#score-opportunity').boundingBox();
-  const readiness = await page.locator('#score-readiness').boundingBox();
+  const boxes = await page.evaluate(() => {
+    const read = (id: string) => {
+      const node = document.getElementById(id);
+      const box = node?.getBoundingClientRect();
+      if (!box) return null;
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    };
+    return {
+      opportunity: read('score-opportunity'),
+      readiness: read('score-readiness'),
+      risk: read('score-risk'),
+    };
+  });
+  const opportunity = boxes.opportunity;
+  const readiness = boxes.readiness;
+  const risk = boxes.risk;
   expect(opportunity).not.toBeNull();
   expect(readiness).not.toBeNull();
-  const risk = await page.locator('#score-risk').boundingBox();
   expect(risk).not.toBeNull();
   if (!opportunity || !readiness || !risk) return;
   if (testInfo.project.name.includes('mobile')) {

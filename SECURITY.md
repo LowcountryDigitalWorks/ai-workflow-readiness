@@ -6,6 +6,8 @@ AI Workflow Readiness is a static educational page. It runs in the browser from 
 
 The page is one workflow walkthrough. A person selects options. The scoring functions run locally and keep the three scores separate. Selections live in memory for that tab and are not written to web storage, cookies, or a server.
 
+Download summary builds a Markdown or JSON file in memory and hands it to the browser as a blob URL. The file contains the current selections, the three separate scores, the recommendation, and the checklist. A what-if or comparison file also contains the baseline selections and the per-score change. The page does not send that file anywhere and does not write it to web storage.
+
 What this page is built to resist:
 
 - Another site embedding the page, once a host sends `frame-ancestors` as a response header.
@@ -48,6 +50,8 @@ The examples are fictional. The recommendation is a teaching label from the rubr
 `npm run dev` turns off live reload because `connect-src 'none'` would block it. Use `npm run build` and `npm run preview` to see the page the browser tests run.
 
 The print summary calls `window.print()` from this site's script. That stays inside `script-src 'self'`.
+
+The summary download creates a blob URL and clicks a link with a `download` attribute. That is not a connection, so `connect-src 'none'` stays as written. The browser tests fail if that click reports a content-security-policy violation.
 
 ## Pre-push scan
 
@@ -123,5 +127,6 @@ Report a vulnerability through GitHub private vulnerability reporting for this r
 - This repository does not set branch protection or required status checks. A pull request runs the workflow in that pull request. A passing check name is not a separate attestation from a protected default branch.
 - GitHub Pages cannot set custom response headers.
 - The automated browser scans are checks, not an accessibility conformance claim.
-- The print view is a one-page summary generated when the scores are on screen. The date is the local date at that time. It is not stored.
+- The print view is a one-page summary generated when the scores are on screen. It includes a three-line checklist taken from the selections. The date is the local date at that time. It is not stored.
+- The summary download is a blob URL created for that click. Closing the tab drops it. The page does not keep a copy.
 - Selections disappear when the tab closes. Refreshing the page starts over.

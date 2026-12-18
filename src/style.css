@@ -284,6 +284,85 @@ meter {
 .trace-body { display: none; }
 .trace-body.is-open { display: block; }
 
+.checklist {
+  padding-left: 1.2rem;
+  margin: 0 0 var(--space-4);
+}
+
+.checklist li { margin: 0 0 var(--space-2); }
+
+.hold-jumps {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.hold-jumps button {
+  width: 100%;
+  text-align: left;
+}
+
+.select-field {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  font-weight: 700;
+}
+
+.select-field span { font-weight: 700; }
+
+select {
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.6rem;
+  width: 100%;
+  max-width: 100%;
+}
+
+.compare-pickers { display: grid; gap: var(--space-3); }
+
+.compare-grid {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.side {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: var(--space-4);
+  min-width: 0;
+}
+
+.side h3 { margin-bottom: var(--space-2); }
+.side p { max-width: none; }
+
+.side-scores {
+  padding-left: 1.2rem;
+  margin: 0 0 var(--space-4);
+}
+
+.side-scores li { margin: 0 0 var(--space-2); }
+
+.download-anchor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .trace ol { padding-left: 1.2rem; }
 .trace li { margin: 0 0 var(--space-3); }
 .tag {
@@ -309,6 +388,8 @@ meter {
   :root { --gutter: 1.5rem; --wrap: 52rem; }
   .scores { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .scenario-list { grid-template-columns: 1fr 1fr; }
+  .compare-grid { grid-template-columns: 1fr 1fr; }
+  .compare-pickers { grid-template-columns: 1fr 1fr; }
 }
 
 @media (min-width: 64rem) {
@@ -346,10 +427,11 @@ meter {
   }
   .wrap { width: auto; max-width: none; margin: 0; }
   .print-sheet { display: block !important; }
-  .print-sheet h1 { font-size: 16pt; margin: 0 0 4pt; }
-  .print-sheet h2 { font-size: 12pt; margin: 8pt 0 2pt; }
+  .print-sheet h1 { font-size: 16pt; margin: 0 0 2pt; }
+  .print-sheet h2 { font-size: 11.5pt; margin: 5pt 0 1pt; }
   .print-sheet p,
-  .print-sheet li { margin: 0 0 4pt; max-width: none; line-height: 1.35; }
+  .print-sheet li { margin: 0 0 2pt; max-width: none; line-height: 1.25; }
+  .print-sheet .checklist { margin: 0 0 2pt; }
   .print-kicker { color: #111; letter-spacing: 0.04em; }
   .print-sheet .rec {
     color: #111 !important;
