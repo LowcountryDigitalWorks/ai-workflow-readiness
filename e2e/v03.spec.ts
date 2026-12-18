@@ -104,8 +104,8 @@ test('shows separate score meters and a ready pilot when risk is low', async ({ 
   await expect(page.locator('#score-opportunity .meter-scale')).toContainText('high');
   await expect(page.locator('.meter-fill')).toHaveCount(3);
   await expect(page.getByText(/overall score/i)).toHaveCount(0);
-  await expect(page.locator('#completion-count')).toHaveText('9 answered, 0 blank, 0 not sure');
-  await expect(page.locator('#next-unanswered')).toBeDisabled();
+  await expect(page.locator('#completion-count')).toHaveCount(0);
+  await expect(page.locator('#next-unanswered')).toHaveCount(0);
 });
 
 test('previews the fastest path from PREPARE into what-if', async ({ page }) => {
@@ -113,7 +113,7 @@ test('previews the fastest path from PREPARE into what-if', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Fastest path forward' })).toBeVisible();
   await expect(page.locator('#path-forward')).toHaveAttribute('data-path-mode', 'steps');
   await expect(page.locator('#path-steps li')).toHaveCount(1);
-  await page.getByRole('button', { name: /Preview this step: How steady are the inputs/ }).click();
+  await page.getByRole('button', { name: /Preview this step\s*Does the work arrive with the same details each time/ }).click();
   await expect(page.locator('#what-if-question')).toHaveValue('input-stability');
   await expect(page.getByRole('radio', { name: 'The same fields every time', exact: true })).toBeChecked();
   await expect(page.locator('[data-delta="opportunity"]')).toHaveAttribute('data-change', '14');
@@ -131,7 +131,7 @@ test('previews the fastest path from PREPARE into what-if', async ({ page }) => 
 test('previews the step that clears a HOLD flag', async ({ page }) => {
   await completePrefilled(page, 'Buttonlark Homework Club');
   await expect(page.locator('[data-recommendation]')).toHaveAttribute('data-recommendation', 'HOLD');
-  await page.getByRole('button', { name: /Preview this step: What kind of information does the workflow touch/ }).click();
+  await page.getByRole('button', { name: /Preview this step\s*What kind of information does the workflow touch/ }).click();
   await expect(page.locator('#delta-recommendation')).toHaveText('Recommendation: HOLD to PROCEED');
   await expect(page.locator('[data-delta="risk"]')).toHaveAttribute('data-change', '-19');
   await expect(page.locator('[data-delta="opportunity"]')).toHaveAttribute('data-change', '0');
@@ -213,7 +213,7 @@ test('stays local with no storage writes while using the new controls', async ({
   });
   await installPrivacyProbe(page);
   await completePrefilled(page, 'Spokehenge Cycles');
-  await page.getByRole('button', { name: /Preview this step: How often does this workflow happen/ }).click();
+  await page.getByRole('button', { name: /Preview this step\s*How often does this workflow happen/ }).click();
   await expect(page.locator('#delta-recommendation')).toHaveText('Recommendation: PILOT to PROCEED');
   await page.getByRole('button', { name: 'Copy link to selections', exact: true }).click();
   expect(foreign).toEqual([]);
@@ -242,7 +242,7 @@ test('passes axe in light and dark color schemes', async ({ page }) => {
   await completePrefilled(page, 'Quillbark Outfitters');
   await expect(page.getByRole('heading', { name: 'Fastest path forward' })).toBeVisible();
   await expectNoSeriousAxe(page);
-  await page.getByRole('button', { name: /Preview this step:/ }).first().click();
+  await page.getByRole('button', { name: /Preview this step/ }).first().click();
   await expectNoSeriousAxe(page);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');

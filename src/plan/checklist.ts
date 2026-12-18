@@ -7,7 +7,16 @@ export interface PrePilotChecklist {
   oversight: string;
   approvalOwner: string;
   fallback: string;
+  guardrails: readonly string[];
 }
+
+const UNIVERSAL_GUARDRAILS = [
+  'Kill switch: name who stops the trial and restores the old steps.',
+  'Shadow run: compare drafts with today\'s process before use.',
+  'Owners: name a primary owner and a backup.',
+  'Scope: cap the trial and stop after a set number of mistakes.',
+  'Error log: write each mistake in a simple list.',
+] as const;
 
 function single(answers: Answers, id: string): string | null {
   const value = answers[id];
@@ -92,11 +101,39 @@ function fallback(rubric: Rubric, answers: Answers, evaluation: Evaluation): str
   return 'Fallback: a person takes the item if the draft does not match the written steps.';
 }
 
-/** Three checklist lines derived only from the current selections and the rubric. */
+function sensitiveSelection(answers: Answers, evaluation: Evaluation): boolean {
+  const info = multi(answers, 'information');
+  return info.includes('contact') || info.includes('invoices') || evaluation.holdFlags.length > 0;
+}
+
+function guardrailsFor(answers: Answers, evaluation: Evaluation): string[] {
+  if (evaluation.recommendation !== 'PILOT' && evaluation.recommendation !== 'PROCEED') return [];
+  const lines: string[] = [
+    ...UNIVERSAL_GUARDRAILS,
+    'Access: limit access to the trial and remove it when someone leaves.',
+    'Vendor check: confirm the tool will not train on this work.',
+  ];
+  const destination = single(answers, 'destination');
+  const customerFacing = destination === 'after-approval' || destination === 'automatic';
+  const sensitive = sensitiveSelection(answers, evaluation);
+  if (customerFacing) {
+    lines.push('Customer-facing: check accuracy and tone, and include a neutral way to reach a person.');
+  }
+  if (destination === 'automatic') {
+    lines.push('Automatic send: pause unattended sending during the trial.');
+  }
+  if (sensitive) {
+    lines.push('Sensitive data: keep contact details, invoices, and flagged topics in a named boundary.');
+  }
+  return lines;
+}
+
+/** Checklist lines derived only from the current selections and the rubric. */
 export function checklistFor(rubric: Rubric, answers: Answers, evaluation: Evaluation): PrePilotChecklist {
   return {
     oversight: oversight(answers, evaluation),
     approvalOwner: approvalOwner(answers),
     fallback: fallback(rubric, answers, evaluation),
+    guardrails: guardrailsFor(answers, evaluation),
   };
 }

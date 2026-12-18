@@ -57,6 +57,16 @@ const uiPairs = [
   ['focus', 'bg'],
   ['line', 'bg'],
   ['line', 'card'],
+  ['accent-fill', 'card'],
+  ['accent-fill', 'track'],
+  ['rec-edge', 'card'],
+  ['proceed', 'card'],
+  ['pilot', 'card'],
+  ['prepare', 'card'],
+  ['hold', 'card'],
+  ['line', 'zone-low'],
+  ['line', 'zone-moderate'],
+  ['line', 'zone-high'],
 ] as const;
 
 describe('color themes', () => {

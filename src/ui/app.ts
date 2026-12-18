@@ -59,7 +59,8 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   }
 
   const render = (focusTarget: FocusTarget): void => {
-    const header = el('header', { className: 'site-header' }, el('div', { className: 'wrap' },
+    const compact = state.screen === 'questions';
+    const header = el('header', { className: compact ? 'site-header is-compact' : 'site-header' }, el('div', { className: 'wrap' },
       el('a', { className: 'skip', text: 'Skip to content', attrs: { href: '#content' } }),
       el('p', { className: 'eyebrow', text: 'Educational demo' }),
       el('h1', { text: 'AI Workflow Readiness' }),
@@ -86,7 +87,10 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
         }),
       ),
     ));
-    const main = el('main', { className: 'wrap', attrs: { id: 'content', tabindex: '-1' } });
+    const main = el('main', {
+      className: compact ? 'wrap has-sticky-nav' : 'wrap',
+      attrs: { id: 'content', tabindex: '-1' },
+    });
     if (banner) {
       main.append(el('p', {
         className: 'notice',

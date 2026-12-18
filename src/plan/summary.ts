@@ -187,6 +187,7 @@ export function summaryMarkdown(document: SummaryDocument): string {
     `- ${document.checklist.oversight}`,
     `- ${document.checklist.approvalOwner}`,
     `- ${document.checklist.fallback}`,
+    ...document.checklist.guardrails.map((line) => `- ${line}`),
     '',
     '## Main reasons',
     '',

@@ -42,6 +42,26 @@ describe('rubric v1', () => {
     expect(result.rubric.version).toBe('1.0.0');
     expect(result.rubric.precedence).toEqual([...PRECEDENCE_STEPS]);
     expect(result.rubric.criteria.length).toBeGreaterThanOrEqual(9);
+    const byId = new Map(result.rubric.criteria.map((criterion) => [criterion.id, criterion]));
+    expect(byId.get('input-stability')?.prompt).toBe('Does the work arrive with the same details each time?');
+    expect(byId.get('input-stability')?.weight).toBe(1);
+    expect(byId.get('destination')?.prompt).toBe('Where does the finished result go?');
+    expect(byId.get('destination')?.weight).toBe(1);
+    expect(byId.get('staff-grip')?.prompt).toBe('How well could your staff explain how this work gets done today?');
+    expect(byId.get('staff-grip')?.weight).toBe(1);
+    expect(byId.get('impact')?.weight).toBe(2);
+    expect(byId.get('impact')?.help).toBe(
+      'This question counts double because the cost of a mistake matters most. Pick the worst thing that could happen before a person steps in.',
+    );
+    expect(byId.get('review')?.help).toContain('saved in place of the original record');
+    expect(byId.get('information')?.help).toContain('Choosing Not sure unchecks the others');
+    const safety = byId.get('information')?.options.find((option) => option.id === 'safety-critical');
+    expect(safety?.label).toContain('gas, electrical, or shutoff work');
+    expect(safety?.flags).toEqual(['safety-critical']);
+    const legal = result.rubric.holdFlags.find((flag) => flag.id === 'legal');
+    expect(legal?.label).toBe('Legal matters, contracts, or legal decisions');
+    const financial = result.rubric.holdFlags.find((flag) => flag.id === 'financial-decisions-about-people');
+    expect(financial?.label).toContain('approving credit or a payment plan');
   });
 
   it('rejects a missing version', () => {
