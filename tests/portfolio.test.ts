@@ -64,6 +64,8 @@ describe('portfolio matrix', () => {
     expect(markdown).toContain('Opportunity:');
     expect(markdown).toContain('Readiness:');
     expect(markdown).toContain('Risk:');
+    expect(markdown).toContain('Quadrant: Opportunity');
+    expect(markdown).toContain('Readiness');
     expect(markdown).not.toMatch(/overall|blended|composite/i);
     const parsed = JSON.parse(portfolioJson(left)) as { workflows: { scores: Record<string, { value: number }> }[] };
     const first = parsed.workflows[0];

@@ -4,6 +4,7 @@ import type { PortfolioAdmission, PortfolioDocument } from '../plan/portfolio';
 import { SCORE_NAMES, type Rubric, type ScoreName } from '../rubric/types';
 import type { Scenario } from '../scenarios/scenarios';
 import { el } from './dom';
+import { renderQuadrant } from './quadrant';
 import type { QueueState } from './state';
 
 export interface LibraryChoice {
@@ -58,6 +59,16 @@ export function renderPortfolio(
       }),
     );
   } else {
+    const chart = renderQuadrant(rubric, document.workflows.map((row) => ({
+      id: row.id,
+      label: row.label,
+      opportunity: row.scores.opportunity.value,
+      readiness: row.scores.readiness.value,
+      risk: row.scores.risk.value,
+      riskBand: row.scores.risk.band,
+      recommendation: row.recommendation,
+    })));
+    if (chart) section.append(chart);
     for (const group of document.sequencing) {
       const rows = document.workflows.filter((item) => item.sequencingGroup === group);
       const block = el('section', {
@@ -76,7 +87,9 @@ export function renderPortfolio(
   }
   const downloads = el('div', { className: 'nav' },
     downloadButton('Download portfolio Markdown', 'download-portfolio-md'),
+    downloadButton('Copy Markdown', 'copy-md'),
     downloadButton('Download portfolio JSON', 'download-portfolio-json'),
+    el('p', { className: 'copy-status', attrs: { id: 'copy-status', role: 'status' } }),
   );
   if (document.workflows.length === 0) {
     downloads.querySelectorAll('button').forEach((button) => {

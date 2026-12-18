@@ -4,6 +4,7 @@ import { activeHoldBlockers, sequencingGroup, SEQUENCING_GROUPS, type Sequencing
 import { evaluate } from '../engine/evaluate';
 import type { Answers, BandId, PrecedenceStep, Recommendation, Rubric, ScoreName } from '../rubric/types';
 import { SCORE_NAMES } from '../rubric/types';
+import { gatesFromThresholds, quadrantPositionNote } from './quadrant';
 import { selectionLines, SUMMARY_DISCLAIMER, type SelectionLine } from './summary';
 
 export const PORTFOLIO_LIMIT = 4;
@@ -30,6 +31,7 @@ export interface PortfolioWorkflow {
   recommendation: Recommendation;
   decisionStep: PrecedenceStep;
   scores: Record<ScoreName, PortfolioScore>;
+  quadrant: string;
   holdBlockers: string[];
   selections: SelectionLine[];
 }
@@ -70,6 +72,11 @@ export function portfolioDocument(rubric: Rubric, items: readonly PortfolioSourc
       recommendation: result.recommendation,
       decisionStep: result.decision.step,
       scores,
+      quadrant: quadrantPositionNote(
+        scores.opportunity.value,
+        scores.readiness.value,
+        gatesFromThresholds(rubric.thresholds),
+      ),
       holdBlockers: activeHoldBlockers(rubric, result),
       selections: selectionLines(rubric, item.answers),
     };
@@ -110,6 +117,7 @@ export function portfolioMarkdown(document: PortfolioDocument): string {
         const title = score.charAt(0).toUpperCase() + score.slice(1);
         lines.push(`- ${title}: ${block.value} (${block.band})`);
       }
+      lines.push(`- ${row.quadrant}`);
       lines.push(`- HOLD blockers: ${row.holdBlockers.length === 0 ? 'none' : row.holdBlockers.join('; ')}`);
       lines.push('');
     }

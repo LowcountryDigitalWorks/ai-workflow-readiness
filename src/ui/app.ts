@@ -24,9 +24,11 @@ import {
 } from '../scenarios/scenarios';
 import { decodeSelections, encodeSelections } from '../share/hash';
 import { IMPORT_NOTICES, importSelections, MAX_IMPORT_BYTES } from '../share/import';
+import { copyText } from './copy-text';
 import { downloadText } from './download';
 import { el } from './dom';
 import { renderExplorer } from './explorer';
+import { viewHeadingId } from './focus';
 import { renderPortfolio } from './portfolio';
 import { renderCompare, renderQuestions, renderResults, renderStart, renderWhatIf, selectionHeading } from './render';
 import {
@@ -178,6 +180,11 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   root.addEventListener('click', (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    const marker = target.closest('[data-action="portfolio-focus"]');
+    if (marker instanceof SVGElement && !(target.closest('button'))) {
+      focusPortfolioCard(marker.getAttribute('data-item-id') ?? '');
+      return;
+    }
     const button = target.closest('button');
     if (!(button instanceof HTMLButtonElement)) return;
     const action = button.dataset.action;
@@ -215,7 +222,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     }
     if (action === 'compare') {
       const scenarioId = state.screen === 'results' ? state.scenarioId : null;
-      go(compareFrom(scenarios, scenarioId), null, '#compare-title');
+      go(compareFrom(scenarios, scenarioId), null, `#${viewHeadingId('compare')}`);
       return;
     }
     if (action === 'compare-preset') {
@@ -225,7 +232,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
         screen: 'compare',
         leftId: preset.leftId,
         rightId: preset.rightId,
-      }, null, '#compare-lesson');
+      }, null, `#${viewHeadingId('compare')}`);
       return;
     }
     if (action === 'back' && state.screen === 'questions' && state.step > 0) {
@@ -410,11 +417,22 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     if (action === 'restart') {
       banner = null;
       clearSelectionHash();
-      go({ screen: 'start' }, null);
+      go({ screen: 'start' }, null, `#${viewHeadingId('start')}`);
       return;
     }
     if (action === 'print') {
       window.print();
+      return;
+    }
+    if (action === 'copy-md') {
+      if (state.screen === 'portfolio') {
+        if (portfolio.length === 0) return;
+        copyMarkdown(portfolioMarkdown(portfolioDocument(rubric, portfolio)));
+        return;
+      }
+      const summary = summaryFor(rubric, state);
+      if (!summary) return;
+      copyMarkdown(summaryMarkdown(summary));
       return;
     }
     if (action === 'download-md' || action === 'download-json') {
@@ -430,13 +448,13 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     }
     if (action === 'explorer-toggle') {
       explorerOpen = !explorerOpen;
-      show(state, null, explorerOpen ? '#explorer-title' : '#explorer-toggle', note);
+      show(state, null, explorerOpen ? `#${viewHeadingId('explorer')}` : '#explorer-toggle', note);
       return;
     }
     if (action === 'explorer-bands') {
       explorerOpen = true;
       explorerTab = 'bands';
-      show(state, null, '#explorer-title', note);
+      show(state, null, `#${viewHeadingId('explorer')}`, note);
       return;
     }
     if (action === 'explorer-tab') {
@@ -466,7 +484,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       return;
     }
     if (action === 'open-portfolio') {
-      go({ screen: 'portfolio' }, null, '#portfolio-title');
+      go({ screen: 'portfolio' }, null, `#${viewHeadingId('portfolio')}`);
       return;
     }
     if (action === 'portfolio-starter') {
@@ -483,7 +501,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
           answers: copyAnswers(scenario.answers),
         }];
       });
-      show({ screen: 'portfolio' }, null, '#portfolio-title', 'Starter set loaded. Four fictional workflows are queued.');
+      show({ screen: 'portfolio' }, null, `#${viewHeadingId('portfolio')}`, 'Starter set loaded. Four fictional workflows are queued.');
       return;
     }
     if (action === 'add-portfolio') {
@@ -506,7 +524,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       const id = button.dataset.itemId ?? '';
       if (!portfolio.some((item) => item.id === id)) return;
       portfolio = portfolio.filter((item) => item.id !== id);
-      show({ screen: 'portfolio' }, null, '#portfolio-title', 'Removed from the portfolio.');
+      show({ screen: 'portfolio' }, null, `#${viewHeadingId('portfolio')}`, 'Removed from the portfolio.');
       return;
     }
     if (action === 'portfolio-reload') {
@@ -599,6 +617,16 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   window.addEventListener('beforeprint', () => {
     const date = document.getElementById('print-date');
     if (date) date.textContent = localDateStamp();
+  });
+
+  root.addEventListener('keydown', (event) => {
+    const current = event.target;
+    if (!(current instanceof Element)) return;
+    const marker = current.closest('[data-action="portfolio-focus"]');
+    if (!(marker instanceof SVGElement)) return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    focusPortfolioCard(marker.getAttribute('data-item-id') ?? '');
   });
 
   window.addEventListener('keydown', (event) => {
@@ -830,6 +858,30 @@ function refreshCompletion(rubric: Rubric, answers: AnswerMap, afterIndex: numbe
 function clearSelectionHash(): void {
   if (window.location.hash.length === 0) return;
   history.replaceState(null, '', window.location.pathname + window.location.search);
+}
+
+function focusPortfolioCard(id: string): void {
+  const card = document.getElementById(`portfolio-item-${id}`);
+  if (!(card instanceof HTMLElement)) return;
+  for (const node of document.querySelectorAll('.portfolio-card.is-highlighted, .quadrant-marker.is-active')) {
+    node.classList.remove('is-highlighted', 'is-active');
+  }
+  card.classList.add('is-highlighted');
+  const marker = document.querySelector(`[data-action="portfolio-focus"][data-item-id="${CSS.escape(id)}"]`);
+  if (marker) marker.classList.add('is-active');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  card.focus({ preventScroll: true });
+  card.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+function copyMarkdown(text: string): void {
+  const report = (message: string): void => {
+    const node = document.getElementById('copy-status');
+    if (node) node.textContent = message;
+  };
+  const clip = navigator.clipboard;
+  const write = clip && typeof clip.writeText === 'function' ? clip.writeText.bind(clip) : undefined;
+  copyText(text, write, report);
 }
 
 function copySelectionLink(rubric: Rubric, answers: AnswerMap): void {

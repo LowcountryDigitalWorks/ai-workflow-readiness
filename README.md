@@ -21,6 +21,8 @@ AI Workflow Readiness is a local educational page for someone looking at a repea
 | What-if and path forward | `src/engine/path.ts` |
 | Downgrade check | `src/engine/fragility.ts` |
 | Portfolio queue and sequencing | `src/ui/portfolio.ts`, `src/plan/portfolio.ts`, `src/engine/sequence.ts` |
+| Portfolio quadrant | `src/ui/quadrant.ts`, `src/plan/quadrant.ts` |
+| Decision thresholds and Markdown copy | `src/ui/threshold.ts`, `src/plan/threshold.ts`, `src/ui/copy-text.ts` |
 | How scoring works | `src/ui/explorer.ts`, `src/plan/explorer.ts` |
 | Pre-pilot checklist | `src/plan/checklist.ts` |
 | Selection link | `src/share/hash.ts` |
@@ -40,7 +42,7 @@ AI Workflow Readiness is a local educational page for someone looking at a repea
 
 ## What it is
 
-A local static page for learning how a small rubric can explain an automation idea. The examples are invented shops and clubs. You can change any prefilled answer before the scores are shown. A rule trace lists every rule that fired, what it added or subtracted, and why. A line in that trace, and a triggered HOLD step, opens the question that produced it so the selection can be changed in what-if. From the scores, Print summary opens the browser print dialog. The print view is a one-page summary: the fictional name, the local date at that moment (not stored), the three scores out of 100 and their bands, the recommendation, the decision explanation once, an educational next step for that recommendation, the main reasons, a pre-pilot checklist taken from the selections, and the educational disclaimer. Download Markdown and Download JSON build that summary in memory and start a file download. Nothing is written to web storage and nothing is sent. A copied link does put the selections in the URL, and the browser keeps that URL in its history.
+A local static page for learning how a small rubric can explain an automation idea. The examples are invented shops and clubs. You can change any prefilled answer before the scores are shown. A rule trace lists every rule that fired, what it added or subtracted, and why. A line in that trace, and a triggered HOLD step, opens the question that produced it so the selection can be changed in what-if. From the scores, Print summary opens the browser print dialog. The print view is a one-page summary: the fictional name, the local date at that moment (not stored), the three scores out of 100 and their bands, the recommendation, the decision explanation once, an educational next step for that recommendation, the main reasons, a pre-pilot checklist taken from the selections, and the educational disclaimer. Download Markdown and Download JSON build that summary in memory and start a file download. Copy Markdown writes that same summary to the clipboard and says whether the copy worked. Nothing is written to web storage and nothing is sent. A copied link does put the selections in the URL, and the browser keeps that URL in its history.
 
 ## What it is not
 
@@ -96,7 +98,7 @@ The portfolio holds at most four workflows. Add one from the fictional list on t
 - `prepare` is **Prepare Next**.
 - `sensitive-or-high-impact-flag` and `risk-at-or-above-hold-threshold` are **Hold / Rescope**.
 
-The page lists Pilot First, then Prepare Next, then Hold / Rescope. Inside a group, a stronger recommendation comes first, then lower risk, then higher opportunity, then higher readiness. Remove drops a row. Reload in walkthrough opens that workflow at question 1. Download portfolio Markdown and Download portfolio JSON build the matrix with `Blob` and a blob URL. The file does not add the three scores together.
+The page lists Pilot First, then Prepare Next, then Hold / Rescope. Inside a group, a stronger recommendation comes first, then lower risk, then higher opportunity, then higher readiness. When at least one workflow is queued, a chart plots opportunity across and readiness up, with dashed lines at the pilot and proceed cutoffs. Each workflow is a different shape for its recommendation, with a short label and an edge that shows the risk band. Choosing a marker moves focus to that workflow's card. Remove drops a row. Reload in walkthrough opens that workflow at question 1. Download portfolio Markdown, Copy Markdown, and Download portfolio JSON build the matrix in memory. The Markdown line for each workflow includes a quadrant note taken from its opportunity and readiness scores. The file does not add the three scores together.
 
 ## How scoring works
 
@@ -112,7 +114,7 @@ Load saved JSON, on the landing page and on the results page, reads a JSON summa
 
 ## Progress, meters, and theme
 
-Each question screen shows the question number and how many questions are answered, blank, or "Not sure" on one row. Next unanswered moves to the next blank or unknown question. On a phone, Back and Next stay pinned to the bottom of the question screen. The results screen leads with the recommendation and shows the completion count only when a question is still blank. Each of the three scores has its own meter, band label, and `aria-valuetext`. What-if places the score change under the choices, with the baseline and the current value, a direction word, and a baseline mark on the meter. The meters are not combined. Colors follow `prefers-color-scheme`. The type is a system font stack. No font file or image is loaded from another origin.
+Each question screen shows the question number and how many questions are answered, blank, or "Not sure" on one row. Next unanswered moves to the next blank or unknown question. On a phone, Back and Next stay pinned to the bottom of the question screen. The results screen leads with the recommendation and shows the completion count only when a question is still blank. Each of the three scores has its own meter, band label, and `aria-valuetext`. Under each meter, a scale marks that score's decision cutoffs and says how far the score is from the next one. Compare shows the same scale in a shorter form on each score. The three scores stay on separate rows. What-if places the score change under the choices, with the baseline and the current value, a direction word, and a baseline mark on the meter. The meters are not combined. Colors follow `prefers-color-scheme`. The type is a system font stack. No font file or image is loaded from another origin.
 
 ## Static build
 
