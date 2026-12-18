@@ -122,6 +122,49 @@ export function pathForward(rubric: Rubric, answers: Answers): PathForward {
   };
 }
 
+const FLAG_TOPIC: Record<string, string> = {
+  children: 'information about children',
+  health: 'health information',
+  'safety-critical': 'safety-critical steps such as gas, electrical, or shutoff work',
+  legal: 'legal matters, contracts, or legal decisions',
+  'financial-decisions-about-people': 'financial decisions about a person, such as approving credit or a payment plan',
+  'employment-decisions': 'employment decisions about a person',
+};
+
+function joinTopics(topics: readonly string[]): string {
+  const first = topics[0];
+  if (!first || topics.length <= 1) return first ?? '';
+  const second = topics[1];
+  if (topics.length === 2) return `${first} or ${second ?? ''}`;
+  const last = topics[topics.length - 1] ?? '';
+  return `${topics.slice(0, -1).join(', ')}, or ${last}`;
+}
+
+/**
+ * Warning shown beside a path step that would drop a HOLD flag.
+ * The step is only meaningful if the workflow itself no longer touches that topic.
+ */
+export function holdStepNote(rubric: Rubric, step: PathStep): string | null {
+  const criterion = rubric.criteria.find((item) => item.id === step.criterionId);
+  if (!criterion) return null;
+  const flagsOn = (ids: readonly string[]): Set<string> => {
+    const found = new Set<string>();
+    for (const id of ids) {
+      const option = criterion.options.find((item) => item.id === id);
+      for (const flag of option?.flags ?? []) found.add(flag);
+    }
+    return found;
+  };
+  const from = flagsOn(step.from);
+  const to = flagsOn(step.to);
+  const removed = rubric.holdFlags
+    .map((flag) => flag.id)
+    .filter((id) => from.has(id) && !to.has(id));
+  if (removed.length === 0) return null;
+  const topic = joinTopics(removed.map((id) => FLAG_TOPIC[id] ?? id));
+  return `This step only applies if you narrow the workflow so it no longer touches ${topic}. Never change an answer just to clear HOLD.`;
+}
+
 export function applyPathSteps(rubric: Rubric, answers: Answers, steps: readonly PathStep[]): Answers {
   return applySelectionMoves(rubric, answers, steps.map((step) => ({
     criterionId: step.criterionId,

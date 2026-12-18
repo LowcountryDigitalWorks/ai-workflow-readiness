@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { readFileSync } from 'node:fs';
-import { applyPathSteps, evaluate, pathForward, type Evaluation } from '../src/engine';
+import { applyPathSteps, evaluate, holdStepNote, pathForward, type Evaluation } from '../src/engine';
 import raw from '../src/rubric/rubric.v1.json' with { type: 'json' };
 import { validateRubric } from '../src/rubric/validate';
 import type { Answers, Recommendation, Rubric } from '../src/rubric/types';
@@ -194,6 +194,21 @@ describe('path forward', () => {
     expect(path.mode).toBe('blocked');
     expect(path.steps).toEqual([]);
     expect(path.target).toBeNull();
+  });
+
+  it('warns when a step would clear a HOLD flag', () => {
+    const flagged = pathForward(rubric, answersFor('buttonlark-homework-club'));
+    const step = flagged.steps[0];
+    expect(step?.criterionId).toBe('information');
+    expect(holdStepNote(rubric, step ?? { criterionId: 'information', from: [], to: [] })).toBe(
+      'This step only applies if you narrow the workflow so it no longer touches information about children. Never change an answer just to clear HOLD.',
+    );
+    const safety = pathForward(rubric, answersFor('brackwater-plumbing'));
+    expect(holdStepNote(rubric, safety.steps[0] ?? { criterionId: 'review', from: [], to: [] })).toContain(
+      'safety-critical steps such as gas, electrical, or shutoff work',
+    );
+    const prepare = pathForward(rubric, answersFor('kettlewhim-pottery'));
+    expect(holdStepNote(rubric, prepare.steps[0] ?? { criterionId: 'review', from: [], to: [] })).toBeNull();
   });
 
   it('keeps the stronger result on the same precedence walk', () => {

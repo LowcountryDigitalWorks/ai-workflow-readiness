@@ -5,7 +5,7 @@ export { compareEvaluations, formatChange } from './compare';
 export { decide, PRECEDENCE_STEPS } from './decide';
 export { bandFor, evaluate } from './evaluate';
 export { fragilityChecks } from './fragility';
-export { applyPathSteps, pathForward } from './path';
+export { applyPathSteps, holdStepNote, pathForward } from './path';
 export { answersMatch, applySelectionMoves, selectedOptionIds, selectionMoveGroups } from './selections';
 export { activeHoldBlockers, precedenceOrderMatchesMap, sequencingGroup, SEQUENCING_BY_STEP, SEQUENCING_GROUPS } from './sequence';
 export type { EvaluationComparison, ScoreChange, TraceChange, TraceChangeStatus } from './compare';

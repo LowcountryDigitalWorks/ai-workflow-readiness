@@ -28,12 +28,12 @@
     },
     {
       "id": "legal",
-      "label": "Legal matters or legal decisions",
+      "label": "Legal matters, contracts, or legal decisions",
       "explanation": "Legal matters or legal decisions are a high-impact flag. This rubric forces HOLD, no matter the other scores."
     },
     {
       "id": "financial-decisions-about-people",
-      "label": "Financial decisions about a person",
+      "label": "Financial decisions about a person (for example, approving credit or a payment plan)",
       "explanation": "A financial decision about a person, such as credit or eligibility, is a high-impact flag. This rubric forces HOLD, no matter the other scores."
     },
     {
@@ -48,7 +48,7 @@
     },
     {
       "id": "safety-critical",
-      "label": "Safety-critical steps",
+      "label": "Steps where a mistake could hurt someone or damage property (for example, gas, electrical, or shutoff work)",
       "explanation": "A safety-critical step is a high-impact flag. This rubric forces HOLD, no matter the other scores."
     }
   ],
@@ -229,7 +229,7 @@
     },
     {
       "id": "input-stability",
-      "prompt": "How steady are the inputs?",
+      "prompt": "Does the work arrive with the same details each time?",
       "help": "Steady fields are things like a date, a name, and a short reason that show up every time.",
       "input": "single",
       "weight": 1,
@@ -270,7 +270,7 @@
     },
     {
       "id": "staff-grip",
-      "prompt": "How well can staff describe the workflow today?",
+      "prompt": "How well could your staff explain how this work gets done today?",
       "help": "This is about the workflow, not about comfort with a particular product.",
       "input": "single",
       "weight": 1,
@@ -312,7 +312,7 @@
     {
       "id": "review",
       "prompt": "Who reviews the result before it is used?",
-      "help": "Review means a person looks before the result is sent, saved over the original, or used to decide.",
+      "help": "Review means a person looks before the result is sent, saved in place of the original record, or used to decide.",
       "input": "single",
       "weight": 1,
       "options": [
@@ -353,7 +353,7 @@
     {
       "id": "impact",
       "prompt": "What could a mistake change before a person intervenes?",
-      "help": "This question has weight 2. Its points are doubled because the cost of being wrong changes the result so much. Pick the most serious outcome that could happen before a person intervenes.",
+      "help": "This question counts double because the cost of a mistake matters most. Pick the worst thing that could happen before a person steps in.",
       "input": "single",
       "weight": 2,
       "options": [
@@ -393,7 +393,7 @@
     },
     {
       "id": "destination",
-      "prompt": "Where does the work product go?",
+      "prompt": "Where does the finished result go?",
       "help": "Automatically means no person approves that specific item.",
       "input": "single",
       "weight": 1,
@@ -435,7 +435,7 @@
     {
       "id": "information",
       "prompt": "What kind of information does the workflow touch?",
-      "help": "Select every kind that applies. Not sure clears the other boxes and lowers readiness. Health, legal decisions, financial decisions about a person, children, employment decisions, and safety-critical steps force HOLD.",
+      "help": "Select every kind that applies. Choosing Not sure unchecks the others and lowers readiness. Health, legal matters, financial decisions about a person, children, employment decisions, and steps where a mistake could hurt someone force HOLD.",
       "input": "multi",
       "weight": 1,
       "options": [
@@ -473,7 +473,7 @@
         },
         {
           "id": "legal",
-          "label": "Legal matters or legal decisions",
+          "label": "Legal matters, contracts, or legal decisions",
           "effects": { "risk": 22 },
           "flags": ["legal"],
           "unknown": false,
@@ -481,7 +481,7 @@
         },
         {
           "id": "financial-decisions-about-people",
-          "label": "Financial decisions about a person",
+          "label": "Financial decisions about a person (for example, approving credit or a payment plan)",
           "effects": { "risk": 22 },
           "flags": ["financial-decisions-about-people"],
           "unknown": false,
@@ -505,7 +505,7 @@
         },
         {
           "id": "safety-critical",
-          "label": "Safety-critical steps",
+          "label": "Steps where a mistake could hurt someone or damage property (for example, gas, electrical, or shutoff work)",
           "effects": { "risk": 22 },
           "flags": ["safety-critical"],
           "unknown": false,

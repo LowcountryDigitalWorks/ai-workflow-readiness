@@ -12,6 +12,11 @@ const businesses = [
   'Bramblewick General',
   'Pebblewick Scoop',
   'Hearthline Hardware',
+  'Brackwater Plumbing & Drain',
+  'Lanternfen Family Dental',
+  'Tidewrack Inn',
+  'Marshpenny Books',
+  'Wrenthrush Lawn & Landscape',
 ];
 
 async function completePrefilled(page: Page, business: string): Promise<void> {
@@ -141,7 +146,9 @@ test('print summary names the workflow, scores, and disclaimer on one page', asy
   await expect(page.locator('#checklist-oversight')).toHaveText(
     (await page.locator('#print-oversight').textContent()) ?? '',
   );
-  await expect(page.locator('#print-hold')).toContainText(/HOLD/);
+  await expect(page.locator('#print-why')).toContainText(/HOLD/);
+  await expect(page.locator('#print-summary').getByText(/HOLD precedence/)).toHaveCount(1);
+  await expect(page.locator('.print-outof').first()).toHaveText('/ 100');
   await expect(page.locator('#print-disclaimer')).toHaveText(
     'This is an educational demo and not professional, legal, or compliance advice.',
   );
@@ -159,7 +166,7 @@ test('print summary names the workflow, scores, and disclaimer on one page', asy
 });
 
 test('automated axe scan covers each scenario result and the print view', async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   for (const business of businesses) {
     await page.emulateMedia({ media: 'screen' });
     await completePrefilled(page, business);

@@ -81,12 +81,17 @@ async function installPrivacyProbe(page: Page): Promise<void> {
   });
 }
 
-test('lists eight fictional workflows', async ({ page }) => {
+test('lists thirteen fictional workflows', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.scenario')).toHaveCount(8);
+  await expect(page.locator('.scenario')).toHaveCount(13);
   await expect(page.getByRole('button', { name: 'Bramblewick General' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pebblewick Scoop' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hearthline Hardware' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Brackwater Plumbing & Drain' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Lanternfen Family Dental' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tidewrack Inn' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Marshpenny Books' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Wrenthrush Lawn & Landscape' })).toBeVisible();
   await expectNoSeriousAxe(page);
 });
 
@@ -102,7 +107,7 @@ test('scores the three new workflows on their own profiles', async ({ page }) =>
     await expect(page.locator('#score-opportunity')).toHaveAttribute('data-score', opportunity);
     await expect(page.locator('#score-readiness')).toHaveAttribute('data-score', readiness);
     await expect(page.locator('#score-risk')).toHaveAttribute('data-score', risk);
-    await expect(page.locator('#checklist li')).toHaveCount(3);
+    await expect(page.locator('#checklist')).toContainText('Kill switch');
     await expect(page.getByText(/overall score/i)).toHaveCount(0);
   }
 });
@@ -112,8 +117,8 @@ test('what-if shows a per-score delta and can change the recommendation', async 
   await expect(page.locator('[data-recommendation]')).toHaveAttribute('data-recommendation', 'PREPARE');
   await page.getByRole('button', { name: 'Try a what-if', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Kettlewhim Pottery' })).toBeVisible();
-  await page.getByLabel('Question to change').selectOption({ label: 'How steady are the inputs?' });
-  await expect(page.locator('#question legend')).toHaveText('How steady are the inputs?');
+  await page.getByLabel('Question to change').selectOption({ label: 'Does the work arrive with the same details each time?' });
+  await expect(page.locator('#question legend')).toHaveText('Does the work arrive with the same details each time?');
   await page.getByRole('radio', { name: 'Mostly similar, with some exceptions', exact: true }).check();
   await expect(page.locator('[data-delta="opportunity"]')).toHaveAttribute('data-change', '8');
   await expect(page.locator('[data-delta="readiness"]')).toHaveAttribute('data-change', '6');
@@ -124,15 +129,16 @@ test('what-if shows a per-score delta and can change the recommendation', async 
   await expect(page.getByText(/overall score/i)).toHaveCount(0);
   await page.getByRole('button', { name: /Show rule differences/ }).click();
   await expect(page.locator('#diff-body')).toContainText('Added');
-  await page.getByRole('button', { name: /Open this question: How steady are the inputs\?/ }).first().click();
-  await expect(page.locator('#question legend')).toHaveText('How steady are the inputs?');
+  await page.getByRole('button', { name: /Open this question: Does the work arrive with the same details each time\?/ }).first().click();
+  await expect(page.locator('#question legend')).toHaveText('Does the work arrive with the same details each time?');
   await expectNoSeriousAxe(page);
   await page.setViewportSize({ width: 320, height: 700 });
   await expectNoOverflow(page);
 
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('#print-delta')).toContainText('PREPARE to PILOT');
-  await expect(page.locator('#print-checklist li')).toHaveCount(3);
+  await expect(page.locator('#print-checklist')).toContainText('Kill switch');
+  await expect(page.locator('#print-summary')).toContainText('/ 100');
   await page.setViewportSize({ width: 698, height: 960 });
   const fit = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,

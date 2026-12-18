@@ -103,6 +103,56 @@ const expected: Record<
     step: 'proceed-if-thresholds-met',
     bands: { opportunity: 'high', readiness: 'high', risk: 'low' },
   },
+  // 34+16+4=54; readiness 40+12+10+16=78; risk 4+(14*2)+4+3+5+22=66, HOLD on safety-critical
+  'brackwater-plumbing': {
+    opportunity: 54,
+    readiness: 78,
+    risk: 66,
+    readinessRaw: 78,
+    recommendation: 'HOLD',
+    step: 'sensitive-or-high-impact-flag',
+    bands: { opportunity: 'moderate', readiness: 'high', risk: 'moderate' },
+  },
+  // 34+28+18=80; readiness 110; risk 4+(8*2)+24+5+22=71, HOLD on health
+  'lanternfen-dental': {
+    opportunity: 80,
+    readiness: 100,
+    risk: 71,
+    readinessRaw: 110,
+    recommendation: 'HOLD',
+    step: 'sensitive-or-high-impact-flag',
+    bands: { opportunity: 'high', readiness: 'high', risk: 'high' },
+  },
+  // 34+16+12=62; readiness 40+12+6+10+16=84; risk 4+(8*2)+10+3+5=38
+  'tidewrack-inn': {
+    opportunity: 62,
+    readiness: 84,
+    risk: 38,
+    readinessRaw: 84,
+    recommendation: 'PILOT',
+    step: 'pilot-if-thresholds-met',
+    bands: { opportunity: 'moderate', readiness: 'high', risk: 'low' },
+  },
+  // 34+28+12=74; readiness 40+12+6+10+6=74; risk 14+(14*2)+4+3+8=57
+  'marshpenny-books': {
+    opportunity: 74,
+    readiness: 74,
+    risk: 57,
+    readinessRaw: 74,
+    recommendation: 'PILOT',
+    step: 'pilot-if-thresholds-met',
+    bands: { opportunity: 'high', readiness: 'high', risk: 'moderate' },
+  },
+  // 34+28+18=80; readiness 40+12+12+10=74; risk 29+(8*2)+24+3+5=77, no flag
+  'wrenthrush-landscape': {
+    opportunity: 80,
+    readiness: 74,
+    risk: 77,
+    readinessRaw: 74,
+    recommendation: 'HOLD',
+    step: 'risk-at-or-above-hold-threshold',
+    bands: { opportunity: 'high', readiness: 'high', risk: 'high' },
+  },
 };
 
 function sum(result: Evaluation, score: ScoreName): number {
@@ -119,7 +169,7 @@ function scenario(id: string): Answers {
 
 describe('scenarios', () => {
   it('covers the workflow families and includes a HOLD example', () => {
-    expect(scenarios).toHaveLength(8);
+    expect(scenarios).toHaveLength(13);
     expect(scenarios.map((item) => item.family)).toEqual([
       'Appointment reminders and scheduling',
       'Inbound inquiry triage',
@@ -129,6 +179,11 @@ describe('scenarios', () => {
       'Vendor invoice reconciliation',
       'Seasonal shift scheduling',
       'Internal FAQ and knowledge-base drafting',
+      'Trades / Field Service',
+      'Healthcare-adjacent admin',
+      'Guest-facing hospitality',
+      'Bookkeeping / Accounting',
+      'Post-job review requests',
     ]);
     const results = scenarios.map((item) => evaluate(rubric, item.answers));
     expect(results.some((result) => result.recommendation === 'HOLD')).toBe(true);
@@ -144,6 +199,30 @@ describe('scenarios', () => {
       .filter((id) => !newcomers.includes(id))
       .map((id) => profile(id));
     for (const item of added) expect(earlier).not.toContain(item);
+    const fresh = [
+      'brackwater-plumbing',
+      'lanternfen-dental',
+      'tidewrack-inn',
+      'marshpenny-books',
+      'wrenthrush-landscape',
+    ];
+    const freshProfiles = fresh.map((id) => profile(id));
+    expect(new Set(freshProfiles).size).toBe(freshProfiles.length);
+    const prior = scenarios
+      .map((item) => item.id)
+      .filter((id) => !fresh.includes(id))
+      .map((id) => profile(id));
+    for (const item of freshProfiles) expect(prior).not.toContain(item);
+    const brackwater = evaluate(rubric, scenario('brackwater-plumbing'));
+    expect(brackwater.holdFlags).toEqual(['safety-critical']);
+    expect(brackwater.risk.score).toBeGreaterThanOrEqual(rubric.thresholds.riskHold);
+    const lanternfen = evaluate(rubric, scenario('lanternfen-dental'));
+    expect(lanternfen.holdFlags).toEqual(['health']);
+    expect(lanternfen.risk.score).toBeGreaterThanOrEqual(rubric.thresholds.riskHold);
+    const wrenthrush = evaluate(rubric, scenario('wrenthrush-landscape'));
+    expect(wrenthrush.holdFlags).toEqual([]);
+    expect(wrenthrush.risk.score).toBeGreaterThanOrEqual(rubric.thresholds.riskHold);
+    expect(wrenthrush.decision.step).toBe('risk-at-or-above-hold-threshold');
   });
 
   it.each(scenarios.map((item) => item.id))('scores %s from the fixture', (id) => {

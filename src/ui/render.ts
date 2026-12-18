@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { compareEvaluations, evaluate, formatChange, fragilityChecks, holdQuestionIds, pathForward } from '../engine';
+import { compareEvaluations, evaluate, formatChange, fragilityChecks, holdQuestionIds, holdStepNote, pathForward } from '../engine';
 import type { Evaluation, EvaluationComparison, FragilityCheck, PathStep, TraceChange, TraceEntry } from '../engine';
 import { checklistFor, type PrePilotChecklist } from '../plan/checklist';
 import { completionCounts, nextUnansweredIndex } from '../plan/progress';
@@ -229,21 +229,23 @@ function pathStep(rubric: Rubric, step: PathStep): HTMLElement {
   const prompt = criterion?.prompt ?? step.criterionId;
   const from = criterion ? optionLabels(criterion, step.from) : step.from.join(', ');
   const to = criterion ? optionLabels(criterion, step.to) : step.to.join(', ');
-  const label = `Preview this step: ${prompt}. From ${from} to ${to}.`;
-  return el('li', {},
+  const note = holdStepNote(rubric, step);
+  const item = el('li', { className: 'path-step' },
     el('button', {
-      className: 'secondary',
-      text: prompt,
+      className: 'path-card',
       attrs: {
         type: 'button',
         'data-action': 'preview-step',
         'data-criterion-id': step.criterionId,
         'data-to': step.to.join('+'),
-        'aria-label': label,
       },
-    }),
-    el('p', { text: `From ${from} to ${to}.` }),
+    },
+    el('span', { className: 'path-card-preview', text: 'Preview this step' }),
+    el('span', { className: 'path-card-title', text: prompt }),
+    el('span', { text: `From ${from} to ${to}.` })),
   );
+  if (note) item.append(el('p', { className: 'path-guardrail', text: note }));
+  return item;
 }
 
 function choiceControls(criterion: RubricCriterion, answers: AnswerMap): HTMLElement[] {
@@ -386,7 +388,7 @@ export function renderQuestions(main: HTMLElement, rubric: Rubric, state: Questi
   if (scenario && state.source !== 'shared') intro.push(el('p', { text: scenario.summary }));
   const last = state.step + 1 === rubric.criteria.length;
   const progressLabel = `Question ${state.step + 1} of ${rubric.criteria.length}`;
-  const nav = el('div', { className: 'nav' });
+  const nav = el('div', { className: 'nav nav-sticky' });
   if (state.step > 0) {
     nav.append(el('button', {
       className: 'secondary',
@@ -401,10 +403,25 @@ export function renderQuestions(main: HTMLElement, rubric: Rubric, state: Questi
     }),
     queueButton(queue),
   );
+  const counts = completionCounts(rubric, state.answers);
+  const next = nextUnansweredIndex(rubric, state.answers, state.step);
+  const jump = el('button', {
+    className: 'secondary',
+    text: 'Next unanswered',
+    attrs: { type: 'button', id: 'next-unanswered', 'data-action': 'next-unanswered' },
+  });
+  if (next === null) jump.disabled = true;
   main.append(
     ...intro,
-    completionBlock(rubric, state.answers, state.step),
-    el('p', { className: 'progress-label', attrs: { id: 'progress-label' }, text: progressLabel }),
+    el('div', { className: 'progress-row' },
+      el('p', { className: 'progress-label', attrs: { id: 'progress-label' }, text: progressLabel }),
+      el('p', {
+        className: 'progress-label',
+        attrs: { id: 'completion-count' },
+        text: `${counts.answered} answered, ${counts.blank} blank, ${counts.unknown} not sure`,
+      }),
+      jump,
+    ),
     el('progress', {
       attrs: {
         id: 'step-progress',
@@ -419,17 +436,17 @@ export function renderQuestions(main: HTMLElement, rubric: Rubric, state: Questi
       el('div', { className: 'choice-list' }, ...choiceControls(criterion, state.answers)),
       el('p', { className: 'hint', attrs: { id: 'q-hint', role: 'status' } }),
     ),
-    nav,
     shareBox(),
     el('button', {
       className: 'text-button',
       text: 'Choose another workflow',
       attrs: { type: 'button', 'data-action': 'restart' },
     }),
+    nav,
   );
 }
 
-function scoreMeter(title: string, score: number, band: string): HTMLElement {
+function scoreMeter(title: string, score: number, band: string, baseline?: number): HTMLElement {
   const meter = el('meter', {
     className: 'sr-only',
     text: `${score} out of 100, ${band} band`,
@@ -443,14 +460,21 @@ function scoreMeter(title: string, score: number, band: string): HTMLElement {
     },
   });
   const fill = el('span', { className: 'meter-fill', attrs: { 'data-value': String(score) } });
+  const track = el('div', { className: 'meter-track' },
+    el('span', { className: 'zone zone-low' }),
+    el('span', { className: 'zone zone-moderate' }),
+    el('span', { className: 'zone zone-high' }),
+    fill,
+  );
+  if (baseline !== undefined) {
+    track.append(el('span', {
+      className: 'meter-tick',
+      attrs: { 'data-value': String(baseline), 'data-baseline-tick': 'true' },
+    }));
+  }
   return el('div', { className: 'meter-block' },
     el('div', { className: 'meter-visual', attrs: { 'aria-hidden': 'true' } },
-      el('div', { className: 'meter-track' },
-        el('span', { className: 'zone zone-low' }),
-        el('span', { className: 'zone zone-moderate' }),
-        el('span', { className: 'zone zone-high' }),
-        fill,
-      ),
+      track,
       el('div', { className: 'meter-scale' },
         el('span', { text: 'low' }),
         el('span', { text: 'moderate' }),
@@ -486,6 +510,7 @@ function checklistList(
     el('li', { text: checklist.oversight, attrs: { id: ids.oversight } }),
     el('li', { text: checklist.approvalOwner, attrs: { id: ids.approval } }),
     el('li', { text: checklist.fallback, attrs: { id: ids.fallback } }),
+    ...checklist.guardrails.map((line) => el('li', { className: 'checklist-guardrail', text: line })),
   );
 }
 
@@ -516,37 +541,42 @@ function renderPrintSheet(
     className: 'print-sheet',
     attrs: { id: 'print-summary', 'aria-labelledby': 'print-title' },
   },
-  el('p', { className: 'print-kicker', text: 'Educational demo' }),
-  el('h1', { text: 'AI Workflow Readiness', attrs: { id: 'print-title' } }),
-  el('h2', { text: name, attrs: { id: 'print-scenario' } }),
-  el('p', { text: localDateStamp(), attrs: { id: 'print-date' } }),
-  el('h2', { text: 'Recommendation' }),
-  el('p', {
-    className: `rec rec-${result.recommendation.toLowerCase()}`,
-    text: copy.title,
-  }),
-  el('p', { text: result.decision.why }),
-  el('p', { text: copy.nextAction, attrs: { id: 'print-next-action' } }),
-  el('h2', { text: 'Three separate scores' }),
-  el('ul', { className: 'print-scores' }, ...SCORE_NAMES.map((score) => {
-    const block = result[score];
-    return el('li', { className: 'print-score' },
-      el('span', { className: 'print-score-name', text: rubric.scoreCopy[score].title }),
-      el('strong', { text: String(block.score) }),
-      el('span', { text: `Band: ${block.band}` }),
-    );
-  })),
-  el('h2', { text: 'Main reasons' }),
-  el('ol', { attrs: { id: 'print-reasons' } }, ...summaryLines(rubric, result).map((line) => el('li', { text: line }))),
-  el('h2', { text: 'Pre-pilot checklist' }),
-  checklistList(checklist, PRINT_CHECKLIST_IDS),
+  el('header', { className: 'print-header' },
+    el('p', { className: 'print-kicker', text: 'Educational demo' }),
+    el('h1', { text: 'AI Workflow Readiness', attrs: { id: 'print-title' } }),
+    el('h2', { text: name, attrs: { id: 'print-scenario' } }),
+    el('p', { text: localDateStamp(), attrs: { id: 'print-date' } }),
+  ),
+  el('section', {},
+    el('h2', { text: 'Recommendation' }),
+    el('p', {
+      className: `rec rec-${result.recommendation.toLowerCase()}`,
+      text: copy.title,
+    }),
+    el('p', { text: result.decision.why, attrs: { id: 'print-why' } }),
+    el('p', { text: copy.nextAction, attrs: { id: 'print-next-action' } }),
+  ),
+  el('section', {},
+    el('h2', { text: 'Three separate scores' }),
+    el('ul', { className: 'print-scores' }, ...SCORE_NAMES.map((score) => {
+      const block = result[score];
+      return el('li', { className: 'print-score' },
+        el('span', { className: 'print-score-name', text: rubric.scoreCopy[score].title }),
+        el('strong', { text: String(block.score) }),
+        el('span', { className: 'print-outof', text: '/ 100' }),
+        el('span', { text: `Band: ${block.band}` }),
+      );
+    })),
+  ),
+  el('section', {},
+    el('h2', { text: 'Main reasons' }),
+    el('ol', { attrs: { id: 'print-reasons' } }, ...summaryLines(rubric, result).map((line) => el('li', { text: line }))),
+  ),
+  el('section', {},
+    el('h2', { text: 'Pre-pilot checklist' }),
+    checklistList(checklist, PRINT_CHECKLIST_IDS),
+  ),
   );
-  if (result.recommendation === 'HOLD') {
-    sheet.append(
-      el('h2', { text: 'Why this is HOLD', attrs: { id: 'print-hold-title' } }),
-      el('p', { text: result.decision.why, attrs: { id: 'print-hold' } }),
-    );
-  }
   if (deltaNote) sheet.append(el('p', { text: deltaNote, attrs: { id: 'print-delta' } }));
   sheet.append(el('p', {
     attrs: { id: 'print-disclaimer' },
@@ -590,10 +620,11 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
     : scenario
       ? `Fictional example · ${scenario.family}`
       : 'Your selections';
+  const counts = completionCounts(rubric, state.answers);
+  const completion = counts.blank > 0 ? completionBlock(rubric, state.answers, -1) : null;
   const screen = el('div', { className: 'screen-results' },
     el('p', { className: 'eyebrow', text: eyebrow }),
     el('h2', { className: 'result-name', text: name }),
-    completionBlock(rubric, state.answers, -1),
     el('section', { attrs: { 'aria-labelledby': 'rec-title' } },
       el('h2', { text: 'Recommendation', attrs: { id: 'rec-title', tabindex: '-1' } }),
       el('p', {
@@ -606,6 +637,7 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
       el('p', { text: copy.summary }),
       el('p', { text: copy.nextAction, attrs: { id: 'next-action' } }),
     ),
+    ...(completion ? [completion] : []),
     el('section', { attrs: { 'aria-labelledby': 'scores-title' } },
       el('h2', { text: 'Three separate scores', attrs: { id: 'scores-title' } }),
       el('p', { text: 'Opportunity, readiness, and risk are not added together and not averaged.' }),
@@ -615,7 +647,7 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
     fragilityPanel(rubric, state.answers),
     el('section', { attrs: { 'aria-labelledby': 'checklist-title' } },
       el('h2', { text: 'Pre-pilot checklist', attrs: { id: 'checklist-title' } }),
-      el('p', { text: 'These three lines come from the selections. They are a classroom checklist, not a sign-off.' }),
+      el('p', { text: 'These lines come from the selections. They are a classroom checklist, not a sign-off.' }),
       checklistList(checklist, SCREEN_CHECKLIST_IDS),
     ),
     el('section', { className: 'trace', attrs: { 'aria-labelledby': 'why-title' } },
@@ -625,19 +657,33 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
         el('ol', {}, ...result.trace.map((entry) => traceItem(rubric, entry, null, result))),
       ),
     ),
-    el('div', { className: 'nav no-print' },
-      actionButton('Print summary', 'print'),
-      actionButton('Download Markdown', 'download-md'),
-      actionButton('Download JSON', 'download-json'),
-      queueButton(queue),
-      actionButton('Try a what-if', 'what-if'),
-      actionButton('Compare two scenarios', 'compare'),
-      actionButton('Review answers', 'review'),
-      actionButton('Choose another workflow', 'restart', false),
+    el('div', { className: 'nav result-actions no-print' },
+      el('div', { className: 'nav-primary' },
+        actionButton('Try a what-if', 'what-if', false),
+      ),
+      el('div', { className: 'nav-secondary' },
+        actionButton('Print summary', 'print'),
+        actionButton('Download Markdown', 'download-md'),
+        actionButton('Download JSON', 'download-json'),
+        queueButton(queue),
+        actionButton('Compare two scenarios', 'compare'),
+        actionButton('Review answers', 'review'),
+      ),
+      el('button', {
+        className: 'text-button',
+        text: 'Choose another workflow',
+        attrs: { type: 'button', 'data-action': 'restart' },
+      }),
     ),
     shareBox(),
   );
   main.append(renderPrintSheet(rubric, name, result, state.answers, null), screen);
+}
+
+function directionLabel(delta: number): { word: string; label: string } {
+  if (delta > 0) return { word: 'up', label: `up ${delta}` };
+  if (delta < 0) return { word: 'down', label: `down ${Math.abs(delta)}` };
+  return { word: 'same', label: 'same' };
 }
 
 function renderDelta(rubric: Rubric, comparison: EvaluationComparison): HTMLElement {
@@ -646,6 +692,7 @@ function renderDelta(rubric: Rubric, comparison: EvaluationComparison): HTMLElem
     const band = score.baselineBand === score.currentBand
       ? `Band: ${score.currentBand}`
       : `Band: ${score.baselineBand} to ${score.currentBand}`;
+    const direction = directionLabel(score.delta);
     return el('article', {
       className: 'score-card',
       attrs: {
@@ -656,15 +703,26 @@ function renderDelta(rubric: Rubric, comparison: EvaluationComparison): HTMLElem
       },
     },
     el('h3', { text: title }),
-    el('p', { className: 'score-value', text: `${score.baseline} to ${score.current}` }),
-    el('p', { className: 'band', text: formatChange(score.delta) }),
+    el('p', { className: 'score-value' },
+      el('span', { className: 'sr-only', text: 'baseline ' }),
+      el('span', { text: String(score.baseline) }),
+      el('span', { attrs: { 'aria-hidden': 'true' }, text: ' → ' }),
+      el('span', { className: 'sr-only', text: 'current ' }),
+      el('span', { text: String(score.current) }),
+      el('span', {
+        className: 'delta-pill',
+        attrs: { 'data-direction': direction.word },
+        text: direction.label,
+      }),
+    ),
+    scoreMeter(title, score.current, score.currentBand, score.baseline),
     el('p', { text: band }));
   });
   return el('section', { attrs: { 'aria-labelledby': 'delta-title' } },
     el('h2', { text: 'What changed', attrs: { id: 'delta-title' } }),
     el('div', { attrs: { id: 'delta-live', role: 'status' } },
       el('p', { text: 'Each score is compared on its own. The three scores are not added together and not averaged.' }),
-      el('div', { className: 'scores' }, ...cards),
+      el('div', { className: 'scores delta-strip' }, ...cards),
       el('p', { attrs: { id: 'delta-recommendation' }, text: recommendationShift(comparison) }),
     ),
   );
@@ -782,7 +840,6 @@ export function renderWhatIf(main: HTMLElement, rubric: Rubric, state: WhatIfSta
     el('p', {
       text: 'The baseline stays fixed. Change a selection to see how the three scores, the recommendation, and the rules move.',
     }),
-    renderDelta(rubric, comparison),
     el('label', { className: 'select-field' },
       el('span', { text: 'Question to change' }),
       select,
@@ -793,6 +850,7 @@ export function renderWhatIf(main: HTMLElement, rubric: Rubric, state: WhatIfSta
       el('div', { className: 'choice-list' }, ...choiceControls(criterion, state.draft)),
       el('p', { attrs: { id: 'change-note' }, text: differs }),
     ),
+    renderDelta(rubric, comparison),
     el('h2', { text: 'Selections that differ' }),
     changedBlock,
     renderDiff(rubric, comparison.traceChanges, () => null, {

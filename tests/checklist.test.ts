@@ -45,6 +45,19 @@ describe('pre-pilot checklist', () => {
     );
     expect(held.oversight).toContain('flagged step');
     expect(held.fallback).toContain('Information about children');
+    expect(held.guardrails).toEqual([]);
+    expect(plimwort.guardrails).toEqual([
+      'Kill switch: name who stops the trial and restores the old steps.',
+      'Shadow run: compare drafts with today\'s process before use.',
+      'Owners: name a primary owner and a backup.',
+      'Scope: cap the trial and stop after a set number of mistakes.',
+      'Error log: write each mistake in a simple list.',
+      'Access: limit access to the trial and remove it when someone leaves.',
+      'Vendor check: confirm the tool will not train on this work.',
+      'Customer-facing: check accuracy and tone, and include a neutral way to reach a person.',
+      'Sensitive data: keep contact details, invoices, and flagged topics in a named boundary.',
+    ]);
+    expect(plimwort.guardrails.some((line) => line.startsWith('Automatic send:'))).toBe(false);
   });
 
   it('names a gap when review or destination is missing from the pilot path', () => {
@@ -80,6 +93,8 @@ describe('pre-pilot checklist', () => {
     }));
     expect(automatic.approvalOwner).toContain('still automatic');
     expect(automatic.fallback).toContain('without approval');
+    expect(automatic.guardrails.some((line) => line.startsWith('Automatic send:'))).toBe(true);
+    expect(automatic.guardrails.some((line) => line.startsWith('Customer-facing:'))).toBe(true);
   });
 
   it('stops at the risk hold line before the review gap', () => {
