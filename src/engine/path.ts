@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Answers, Recommendation, Rubric, RubricCriterion, RubricOption } from '../rubric/types';
+import type { Answers, Recommendation, Rubric, RubricCriterion } from '../rubric/types';
 import { evaluate } from './evaluate';
+import { applySelectionMoves, selectedOptionIds, selectionMoveGroups, type SelectionMove } from './selections';
 import type { Evaluation } from './types';
 
 const RANK: Record<Recommendation, number> = {
@@ -26,11 +27,6 @@ export interface PathForward {
   guardrails: string[];
 }
 
-interface Move {
-  criterionId: string;
-  to: readonly string[];
-}
-
 /**
  * Smallest set of selection changes (at most three) that reaches a stronger
  * recommendation. Each score stays on its own row. Precedence is the order
@@ -51,13 +47,13 @@ export function pathForward(rubric: Rubric, answers: Answers): PathForward {
     };
   }
 
-  const groups = candidateGroups(rubric, answers);
-  const chosen: Move[] = [];
-  const holder: { best: { moves: Move[]; evaluation: Evaluation; signature: string } | null } = { best: null };
+  const groups = selectionMoveGroups(rubric, answers);
+  const chosen: SelectionMove[] = [];
+  const holder: { best: { moves: SelectionMove[]; evaluation: Evaluation; signature: string } | null } = { best: null };
 
   const consider = (): void => {
     const moves = chosen.map((move) => ({ criterionId: move.criterionId, to: move.to }));
-    const evaluation = evaluate(rubric, applyMoves(rubric, answers, moves));
+    const evaluation = evaluate(rubric, applySelectionMoves(rubric, answers, moves));
     if (RANK[evaluation.recommendation] <= RANK[current.recommendation]) return;
     const signature = moves.map((move) => `${move.criterionId}=${move.to.join('+')}`).join('|');
     const previous = holder.best;
@@ -102,8 +98,8 @@ export function pathForward(rubric: Rubric, answers: Answers): PathForward {
   const found = holder.best;
   const steps = [...found.moves]
     .sort((left, right) => {
-      const leftEval = evaluate(rubric, applyMoves(rubric, answers, [left]));
-      const rightEval = evaluate(rubric, applyMoves(rubric, answers, [right]));
+      const leftEval = evaluate(rubric, applySelectionMoves(rubric, answers, [left]));
+      const rightEval = evaluate(rubric, applySelectionMoves(rubric, answers, [right]));
       const diff = compareOutcome(leftEval, rightEval);
       if (diff !== 0) return -diff;
       const leftKey = `${left.criterionId}=${left.to.join('+')}`;
@@ -112,7 +108,7 @@ export function pathForward(rubric: Rubric, answers: Answers): PathForward {
     })
     .map((move) => ({
       criterionId: move.criterionId,
-      from: selectedIds(rubric, answers, move.criterionId),
+      from: selectedOptionIds(rubric, answers, move.criterionId),
       to: move.to,
     }));
 
@@ -127,7 +123,7 @@ export function pathForward(rubric: Rubric, answers: Answers): PathForward {
 }
 
 export function applyPathSteps(rubric: Rubric, answers: Answers, steps: readonly PathStep[]): Answers {
-  return applyMoves(rubric, answers, steps.map((step) => ({
+  return applySelectionMoves(rubric, answers, steps.map((step) => ({
     criterionId: step.criterionId,
     to: step.to,
   })));
@@ -145,80 +141,6 @@ function compareOutcome(left: Evaluation, right: Evaluation): number {
   return left.readiness.score - right.readiness.score;
 }
 
-function applyMoves(rubric: Rubric, answers: Answers, moves: readonly Move[]): Answers {
-  const next: Record<string, string | string[]> = {};
-  for (const [key, value] of Object.entries(answers)) {
-    next[key] = typeof value === 'string' ? value : [...value];
-  }
-  for (const move of moves) {
-    const criterion = rubric.criteria.find((item) => item.id === move.criterionId);
-    if (!criterion || move.to.length === 0) continue;
-    const ordered = criterion.options.map((option) => option.id).filter((id) => move.to.includes(id));
-    const first = ordered[0];
-    if (!first) continue;
-    next[criterion.id] = criterion.input === 'single' ? first : ordered;
-  }
-  return next;
-}
-
-function candidateGroups(rubric: Rubric, answers: Answers): Move[][] {
-  const groups: Move[][] = [];
-  for (const criterion of rubric.criteria) {
-    const current = selectedIds(rubric, answers, criterion.id);
-    const moves: Move[] = [];
-    for (const target of targetsFor(criterion)) {
-      if (sameIds(current, target)) continue;
-      moves.push({ criterionId: criterion.id, to: target });
-    }
-    if (moves.length > 0) groups.push(moves);
-  }
-  return groups;
-}
-
-function targetsFor(criterion: RubricCriterion): string[][] {
-  if (criterion.input === 'single') {
-    return criterion.options.map((option) => [option.id]);
-  }
-  const safe = criterion.options.filter((option) => option.flags.length === 0 && !option.unknown);
-  const subsets = nonEmptySubsets(safe);
-  const unknown = criterion.options.find((option) => option.unknown);
-  if (unknown) subsets.push([unknown.id]);
-  return subsets;
-}
-
-function nonEmptySubsets(options: readonly RubricOption[]): string[][] {
-  const ids = options.map((option) => option.id);
-  const subsets: string[][] = [];
-  const total = 1 << ids.length;
-  for (let mask = 1; mask < total; mask += 1) {
-    const picked: string[] = [];
-    for (let bit = 0; bit < ids.length; bit += 1) {
-      if ((mask & (1 << bit)) !== 0) {
-        const id = ids[bit];
-        if (id) picked.push(id);
-      }
-    }
-    if (picked.length > 0) subsets.push(picked);
-  }
-  return subsets;
-}
-
-function selectedIds(rubric: Rubric, answers: Answers, criterionId: string): string[] {
-  const criterion = rubric.criteria.find((item) => item.id === criterionId);
-  if (!criterion) return [];
-  const raw = answers[criterionId];
-  if (criterion.input === 'single') {
-    return typeof raw === 'string' && criterion.options.some((option) => option.id === raw) ? [raw] : [];
-  }
-  if (!Array.isArray(raw)) return [];
-  return criterion.options.map((option) => option.id).filter((id) => raw.includes(id));
-}
-
-function sameIds(left: readonly string[], right: readonly string[]): boolean {
-  if (left.length !== right.length) return false;
-  return left.every((id, index) => id === right[index]);
-}
-
 function optionLabel(criterion: RubricCriterion | undefined, id: string): string | null {
   return criterion?.options.find((option) => option.id === id)?.label ?? null;
 }
@@ -226,15 +148,15 @@ function optionLabel(criterion: RubricCriterion | undefined, id: string): string
 function guardrailsFor(rubric: Rubric, answers: Answers, evaluation: Evaluation): string[] {
   const lines = ['Keep every sensitive-data and high-impact option unselected.'];
   const review = rubric.criteria.find((item) => item.id === 'review');
-  const reviewId = selectedIds(rubric, answers, 'review')[0];
+  const reviewId = selectedOptionIds(rubric, answers, 'review')[0];
   const reviewLabel = reviewId ? optionLabel(review, reviewId) : null;
   if (reviewLabel) lines.push(`Keep the review step: ${reviewLabel}.`);
   const destination = rubric.criteria.find((item) => item.id === 'destination');
-  const destinationId = selectedIds(rubric, answers, 'destination')[0];
+  const destinationId = selectedOptionIds(rubric, answers, 'destination')[0];
   const destinationLabel = destinationId ? optionLabel(destination, destinationId) : null;
   if (destinationLabel) lines.push(`Keep where the work product goes: ${destinationLabel}.`);
   const information = rubric.criteria.find((item) => item.id === 'information');
-  const informationLabels = selectedIds(rubric, answers, 'information')
+  const informationLabels = selectedOptionIds(rubric, answers, 'information')
     .map((id) => optionLabel(information, id))
     .filter((label): label is string => label !== null);
   if (informationLabels.length > 0) {

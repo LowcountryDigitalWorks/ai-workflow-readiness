@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { compareEvaluations, evaluate, formatChange, holdQuestionIds, pathForward } from '../engine';
-import type { Evaluation, EvaluationComparison, PathStep, TraceChange, TraceEntry } from '../engine';
+import { compareEvaluations, evaluate, formatChange, fragilityChecks, holdQuestionIds, pathForward } from '../engine';
+import type { Evaluation, EvaluationComparison, FragilityCheck, PathStep, TraceChange, TraceEntry } from '../engine';
 import { checklistFor, type PrePilotChecklist } from '../plan/checklist';
 import { completionCounts, nextUnansweredIndex } from '../plan/progress';
 import { summaryLines, traceAmount } from '../plan/summary';
@@ -9,7 +9,8 @@ import type { Rubric, RubricCriterion, ScoreName } from '../rubric/types';
 import { SCORE_NAMES } from '../rubric/types';
 import { scenarioById, type Scenario } from '../scenarios/scenarios';
 import { el } from './dom';
-import { changedCriterionIds, type AnswerMap, type CompareState, type QuestionState, type ResultState, type WhatIfState } from './state';
+import { queueButton } from './portfolio';
+import { changedCriterionIds, type AnswerMap, type CompareState, type QuestionState, type QueueState, type ResultState, type WhatIfState } from './state';
 
 const TRACE_LABEL: Record<TraceEntry['kind'], string> = {
   baseline: 'Starting point',
@@ -151,6 +152,78 @@ function pathPanel(rubric: Rubric, answers: AnswerMap): HTMLElement {
   return section;
 }
 
+function fragilityPanel(rubric: Rubric, answers: AnswerMap): HTMLElement {
+  const report = fragilityChecks(rubric, answers);
+  const section = el('section', {
+    className: 'path-forward',
+    attrs: {
+      id: 'fragility',
+      'data-applicable': report.applicable ? 'true' : 'false',
+      'aria-labelledby': 'fragility-title',
+    },
+  },
+  el('h2', { text: 'What could downgrade this?', attrs: { id: 'fragility-title' } }),
+  );
+  if (!report.applicable) {
+    section.append(el('p', {
+      attrs: { id: 'fragility-empty' },
+      text: `This check lists single selection changes that would weaken PROCEED or PILOT. The recommendation is ${report.recommendation}, so there is no downgrade list.`,
+    }));
+    return section;
+  }
+  if (report.checks.length === 0) {
+    section.append(el('p', {
+      attrs: { id: 'fragility-empty' },
+      text: 'No single selection change moves this recommendation to a weaker tier.',
+    }));
+    return section;
+  }
+  const lead = report.checks.length === 1
+    ? `This change is a single-answer downgrade from ${report.recommendation}`
+    : `These ${report.checks.length} changes are single-answer downgrades from ${report.recommendation}`;
+  section.append(
+    el('p', {
+      text: `${lead}, one question each, larger drop first. Each score stays on its own row. Select a change to preview it.`,
+    }),
+    el('ol', { attrs: { id: 'fragility-checks' } }, ...report.checks.map((check) => fragilityItem(rubric, check))),
+  );
+  return section;
+}
+
+function fragilityItem(rubric: Rubric, check: FragilityCheck): HTMLElement {
+  const criterion = rubric.criteria.find((item) => item.id === check.criterionId);
+  const prompt = criterion?.prompt ?? check.criterionId;
+  const from = criterion ? optionLabels(criterion, check.from) : check.from.join(', ');
+  const to = criterion ? optionLabels(criterion, check.to) : check.to.join(', ');
+  const label = `Preview this downgrade: ${prompt}. From ${from} to ${to}. Recommendation ${check.fromRecommendation} to ${check.toRecommendation}.`;
+  return el('li', {},
+    el('button', {
+      className: 'secondary',
+      text: prompt,
+      attrs: {
+        type: 'button',
+        'data-action': 'preview-step',
+        'data-criterion-id': check.criterionId,
+        'data-to': check.to.join('+'),
+        'aria-label': label,
+      },
+    }),
+    el('p', { text: `From ${from} to ${to}.` }),
+    el('p', {
+      text: `Recommendation: ${check.fromRecommendation} to ${check.toRecommendation}`,
+      attrs: { 'data-fragility-recommendation': check.toRecommendation },
+    }),
+    el('ul', { className: 'side-scores' }, ...SCORE_NAMES.map((score) => el('li', {
+      text: `${rubric.scoreCopy[score].title} ${check[score].before} to ${check[score].after}`,
+      attrs: {
+        'data-fragility-score': score,
+        'data-before': String(check[score].before),
+        'data-after': String(check[score].after),
+      },
+    }))),
+  );
+}
+
 function pathStep(rubric: Rubric, step: PathStep): HTMLElement {
   const criterion = rubric.criteria.find((item) => item.id === step.criterionId);
   const prompt = criterion?.prompt ?? step.criterionId;
@@ -264,7 +337,7 @@ export function renderStart(main: HTMLElement, rubric: Rubric, scenarios: readon
   main.append(
     el('h2', { text: 'Choose a fictional workflow' }),
     el('p', {
-      text: 'Pick a made-up example, or start blank and answer each question yourself. You can also compare two examples. This page does not review a real business, store answers, or call a model.',
+      text: 'Pick a made-up example, or start blank and answer each question yourself. You can compare two examples, queue up to four in the portfolio, or open How scoring works. This page does not review a real business, store answers, or call a model.',
     }),
     el('p', {
       text: 'Use Tab to move, the arrow keys or Space to select, and Enter to continue.',
@@ -296,7 +369,7 @@ export function renderStart(main: HTMLElement, rubric: Rubric, scenarios: readon
   );
 }
 
-export function renderQuestions(main: HTMLElement, rubric: Rubric, state: QuestionState): void {
+export function renderQuestions(main: HTMLElement, rubric: Rubric, state: QuestionState, queue: QueueState): void {
   const criterion = rubric.criteria[state.step];
   if (!criterion) return;
   const scenario = state.scenarioId ? scenarioById(state.scenarioId) : undefined;
@@ -321,10 +394,13 @@ export function renderQuestions(main: HTMLElement, rubric: Rubric, state: Questi
       attrs: { type: 'button', 'data-action': 'back' },
     }));
   }
-  nav.append(el('button', {
-    text: last ? 'See scores' : 'Next',
-    attrs: { type: 'button', 'data-action': 'next' },
-  }));
+  nav.append(
+    el('button', {
+      text: last ? 'See scores' : 'Next',
+      attrs: { type: 'button', 'data-action': 'next' },
+    }),
+    queueButton(queue),
+  );
   main.append(
     ...intro,
     completionBlock(rubric, state.answers, state.step),
@@ -503,7 +579,7 @@ function traceToggle(count: number): HTMLButtonElement {
   });
 }
 
-export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultState): void {
+export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultState, queue: QueueState): void {
   const scenario = state.scenarioId ? scenarioById(state.scenarioId) : undefined;
   const name = selectionHeading(state.scenarioId, state.source);
   const result = evaluate(rubric, state.answers);
@@ -536,6 +612,7 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
       el('div', { className: 'scores' }, ...SCORE_NAMES.map((score) => scoreCard(rubric, result, score))),
     ),
     pathPanel(rubric, state.answers),
+    fragilityPanel(rubric, state.answers),
     el('section', { attrs: { 'aria-labelledby': 'checklist-title' } },
       el('h2', { text: 'Pre-pilot checklist', attrs: { id: 'checklist-title' } }),
       el('p', { text: 'These three lines come from the selections. They are a classroom checklist, not a sign-off.' }),
@@ -552,6 +629,7 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
       actionButton('Print summary', 'print'),
       actionButton('Download Markdown', 'download-md'),
       actionButton('Download JSON', 'download-json'),
+      queueButton(queue),
       actionButton('Try a what-if', 'what-if'),
       actionButton('Compare two scenarios', 'compare'),
       actionButton('Review answers', 'review'),
@@ -650,7 +728,7 @@ function renderDiff(
   return section;
 }
 
-export function renderWhatIf(main: HTMLElement, rubric: Rubric, state: WhatIfState): void {
+export function renderWhatIf(main: HTMLElement, rubric: Rubric, state: WhatIfState, queue: QueueState): void {
   const name = selectionHeading(state.scenarioId, state.source);
   const criterion = rubric.criteria.find((item) => item.id === state.criterionId) ?? rubric.criteria[0];
   if (!criterion) return;
@@ -672,6 +750,7 @@ export function renderWhatIf(main: HTMLElement, rubric: Rubric, state: WhatIfSta
   if (changed.includes(criterion.id)) nav.append(actionButton('Restore this question', 'restore-question'));
   nav.append(
     actionButton('Restore all answers', 'restore-all'),
+    queueButton(queue),
     actionButton('Use these selections', 'use-draft', false),
     actionButton('Back to baseline scores', 'back-baseline'),
     actionButton('Print summary', 'print'),

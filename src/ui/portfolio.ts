@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import type { PortfolioAdmission, PortfolioDocument } from '../plan/portfolio';
+import { SCORE_NAMES, type Rubric, type ScoreName } from '../rubric/types';
+import type { Scenario } from '../scenarios/scenarios';
+import { el } from './dom';
+import type { QueueState } from './state';
+
+export interface LibraryChoice {
+  scenario: Scenario;
+  admission: PortfolioAdmission;
+}
+
+export function queueButton(queue: QueueState): HTMLButtonElement {
+  const button = el('button', {
+    className: 'secondary',
+    attrs: { type: 'button', id: 'add-portfolio', 'data-action': 'add-portfolio' },
+  });
+  if (queue.queued) {
+    button.textContent = 'Already in the portfolio';
+    button.disabled = true;
+  } else if (queue.count >= queue.limit) {
+    button.textContent = 'Portfolio is full';
+    button.disabled = true;
+  } else {
+    button.textContent = 'Add to portfolio';
+  }
+  return button;
+}
+
+export function renderPortfolio(
+  main: HTMLElement,
+  rubric: Rubric,
+  document: PortfolioDocument,
+  library: readonly LibraryChoice[],
+): void {
+  const section = el('section', {
+    attrs: { id: 'portfolio', 'aria-labelledby': 'portfolio-title' },
+  },
+  el('h2', { text: 'Portfolio matrix', attrs: { id: 'portfolio-title', tabindex: '-1' } }),
+  el('p', {
+    text: `Queue up to ${document.limit} workflows from the fictional list or from the selections you are scoring. The queue stays in this tab and is not saved. Each workflow keeps its own opportunity, readiness, and risk scores. Sequencing follows the precedence step that fired.`,
+  }),
+  el('p', {
+    attrs: { id: 'portfolio-count' },
+    text: `${document.workflows.length} of ${document.limit} queued.`,
+  }),
+  );
+  for (const group of document.sequencing) {
+    const rows = document.workflows.filter((item) => item.sequencingGroup === group);
+    const block = el('section', {
+      className: 'portfolio-group',
+      attrs: { 'data-sequencing-group': group, 'aria-labelledby': groupHeadingId(group) },
+    },
+    el('h3', { text: group, attrs: { id: groupHeadingId(group) } }),
+    );
+    if (rows.length === 0) {
+      block.append(el('p', { text: 'None queued.' }));
+    } else {
+      block.append(el('div', { className: 'portfolio-grid' }, ...rows.map((row) => workflowCard(rubric, row))));
+    }
+    section.append(block);
+  }
+  const downloads = el('div', { className: 'nav' },
+    downloadButton('Download portfolio Markdown', 'download-portfolio-md'),
+    downloadButton('Download portfolio JSON', 'download-portfolio-json'),
+  );
+  if (document.workflows.length === 0) {
+    downloads.querySelectorAll('button').forEach((button) => {
+      if (button instanceof HTMLButtonElement) button.disabled = true;
+    });
+  }
+  section.append(
+    el('h3', { text: 'Add a fictional workflow' }),
+    el('ul', { className: 'scenario-list', attrs: { id: 'portfolio-library' } }, ...library.map((choice) => {
+      const button = el('button', {
+        className: 'scenario',
+        attrs: {
+          type: 'button',
+          'data-action': 'portfolio-add-scenario',
+          'data-scenario-id': choice.scenario.id,
+        },
+      },
+      el('span', { className: 'scenario-business', text: choice.scenario.business }),
+      el('span', { className: 'scenario-title', text: addLabel(choice) }));
+      if (choice.admission !== 'ok') button.disabled = true;
+      return el('li', {}, button);
+    })),
+    downloads,
+    el('button', {
+      className: 'text-button',
+      text: 'Choose a workflow',
+      attrs: { type: 'button', 'data-action': 'restart' },
+    }),
+  );
+  main.append(section);
+}
+
+function workflowCard(rubric: Rubric, row: PortfolioDocument['workflows'][number]): HTMLElement {
+  const blockers = row.holdBlockers.length === 0
+    ? 'HOLD blockers: none'
+    : `HOLD blockers: ${row.holdBlockers.join('; ')}`;
+  return el('article', {
+    className: 'portfolio-card',
+    attrs: {
+      id: `portfolio-item-${row.id}`,
+      tabindex: '-1',
+      'data-portfolio-id': row.id,
+      'data-recommendation': row.recommendation,
+      'data-decision-step': row.decisionStep,
+    },
+  },
+  el('h4', { text: row.label }),
+  el('p', {
+    className: `rec rec-${row.recommendation.toLowerCase()}`,
+    text: row.recommendation,
+  }),
+  el('p', { text: `Sequencing: ${row.sequencingGroup}` }),
+  el('ul', { className: 'side-scores' }, ...SCORE_NAMES.map((score) => scoreLine(rubric, score, row.scores[score]))),
+  el('p', { text: blockers, attrs: { 'data-blockers': String(row.holdBlockers.length) } }),
+  el('div', { className: 'nav' },
+    el('button', {
+      className: 'secondary',
+      text: 'Reload in walkthrough',
+      attrs: { type: 'button', 'data-action': 'portfolio-reload', 'data-item-id': row.id },
+    }),
+    el('button', {
+      className: 'secondary',
+      text: 'Remove from portfolio',
+      attrs: { type: 'button', 'data-action': 'portfolio-remove', 'data-item-id': row.id },
+    }),
+  ),
+  );
+}
+
+function scoreLine(
+  rubric: Rubric,
+  score: ScoreName,
+  block: { value: number; band: string },
+): HTMLElement {
+  return el('li', {
+    text: `${rubric.scoreCopy[score].title} ${block.value}, ${block.band} band`,
+    attrs: { 'data-score': score, 'data-value': String(block.value), 'data-band': block.band },
+  });
+}
+
+function downloadButton(text: string, action: string): HTMLButtonElement {
+  return el('button', {
+    className: 'secondary',
+    text,
+    attrs: { type: 'button', 'data-action': action },
+  });
+}
+
+function addLabel(choice: LibraryChoice): string {
+  if (choice.admission === 'duplicate') return 'Already in the portfolio';
+  if (choice.admission === 'full') return 'Portfolio is full';
+  return 'Add to portfolio';
+}
+
+function groupHeadingId(group: string): string {
+  return `group-${group.toLowerCase().replace(/[^a-z]+/g, '-')}`;
+}

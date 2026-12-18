@@ -1,13 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { evaluate } from '../engine';
+import { answersMatch, evaluate } from '../engine';
 import { completionCounts, nextUnansweredIndex } from '../plan/progress';
+import { explorerCatalog, EXPLORER_FOCUSES, EXPLORER_TABS, type ExplorerFocus, type ExplorerTab } from '../plan/explorer';
+import {
+  PORTFOLIO_LIMIT,
+  portfolioAdmission,
+  portfolioDocument,
+  portfolioJson,
+  portfolioMarkdown,
+  type PortfolioSource,
+} from '../plan/portfolio';
 import { summaryDocument, summaryJson, summaryMarkdown, type SummaryDocument } from '../plan/summary';
 import type { Rubric, RubricCriterion } from '../rubric/types';
 import { scenarioById, type Scenario } from '../scenarios/scenarios';
 import { decodeSelections, encodeSelections } from '../share/hash';
 import { downloadText } from './download';
 import { el } from './dom';
+import { renderExplorer } from './explorer';
+import { renderPortfolio } from './portfolio';
 import { renderCompare, renderQuestions, renderResults, renderStart, renderWhatIf, selectionHeading } from './render';
 import {
   copyAnswers,
@@ -17,14 +28,27 @@ import {
   type AnswerMap,
   type AppState,
   type CompareState,
+  type QueueState,
 } from './state';
 
 type FocusTarget = 'step' | 'results' | 'question' | null;
+
+interface QueuedWorkflow extends PortfolioSource {
+  source?: 'shared';
+}
 
 export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Scenario[]): void {
   let state: AppState = { screen: 'start' };
   let pendingSelector: string | null = null;
   let banner: string | null = null;
+  let note: string | null = null;
+  let portfolio: QueuedWorkflow[] = [];
+  let portfolioSeq = 0;
+  const catalog = explorerCatalog(rubric);
+  let explorerOpen = false;
+  let explorerTab: ExplorerTab = 'bands';
+  let explorerFocus: ExplorerFocus = 'all';
+  let explorerQuestion = rubric.criteria[0]?.id ?? '';
 
   const initial = decodeSelections(rubric, window.location.hash);
   if (initial.status === 'applied') {
@@ -41,8 +65,26 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       el('h1', { text: 'AI Workflow Readiness' }),
       el('p', {
         className: 'lede',
-        text: 'Three separate scores for one workflow: opportunity, readiness, and risk. They are never blended into one number.',
+        text: 'Three separate scores for each workflow: opportunity, readiness, and risk. They are never blended into one number.',
       }),
+      el('div', { className: 'header-actions no-print' },
+        el('button', {
+          className: 'secondary',
+          text: explorerOpen ? 'Hide how scoring works' : 'How scoring works',
+          attrs: {
+            type: 'button',
+            id: 'explorer-toggle',
+            'data-action': 'explorer-toggle',
+            'aria-expanded': explorerOpen ? 'true' : 'false',
+            'aria-controls': 'scoring-explorer',
+          },
+        }),
+        el('button', {
+          className: 'secondary',
+          text: `Portfolio (${portfolio.length} of ${PORTFOLIO_LIMIT})`,
+          attrs: { type: 'button', id: 'open-portfolio', 'data-action': 'open-portfolio' },
+        }),
+      ),
     ));
     const main = el('main', { className: 'wrap', attrs: { id: 'content', tabindex: '-1' } });
     if (banner) {
@@ -52,14 +94,37 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
         text: banner,
       }));
     }
+    if (note) {
+      main.append(el('p', {
+        className: 'notice',
+        attrs: { id: 'action-note', role: 'status', tabindex: '-1' },
+        text: note,
+      }));
+    }
+    if (explorerOpen) {
+      renderExplorer(main, catalog, {
+        tab: explorerTab,
+        focus: explorerFocus,
+        criterionId: explorerQuestion,
+      });
+    }
     if (state.screen === 'start') renderStart(main, rubric, scenarios);
-    if (state.screen === 'questions') renderQuestions(main, rubric, state);
-    if (state.screen === 'results') renderResults(main, rubric, state);
-    if (state.screen === 'what-if') renderWhatIf(main, rubric, state);
+    if (state.screen === 'questions') renderQuestions(main, rubric, state, queueFor(state.answers));
+    if (state.screen === 'results') renderResults(main, rubric, state, queueFor(state.answers));
+    if (state.screen === 'what-if') renderWhatIf(main, rubric, state, queueFor(state.draft));
     if (state.screen === 'compare') renderCompare(main, rubric, scenarios, state);
+    if (state.screen === 'portfolio') {
+      renderPortfolio(main, rubric, portfolioDocument(rubric, portfolio), scenarios.map((scenario) => ({
+        scenario,
+        admission: portfolioAdmission(
+          portfolio.length,
+          portfolio.some((item) => answersMatch(rubric, item.answers, scenario.answers)),
+        ),
+      })));
+    }
     const footer = el('footer', { className: 'site-footer' }, el('div', { className: 'wrap' },
       el('p', {
-        text: 'Fictional scenarios. Educational output, not professional, legal, or compliance advice. Selections stay in this tab and are not saved.',
+        text: 'Fictional scenarios. Educational output, not professional, legal, or compliance advice. The portfolio and selections stay in this tab and are not saved.',
       }),
     ));
     root.replaceChildren(header, main, footer);
@@ -75,8 +140,16 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   };
 
   const go = (next: AppState, focusTarget: FocusTarget, selector?: string): void => {
+    note = null;
     state = next;
     pendingSelector = selector ?? null;
+    render(focusTarget);
+  };
+
+  const show = (next: AppState, focusTarget: FocusTarget, selector: string | null, message: string | null): void => {
+    note = message;
+    state = next;
+    pendingSelector = selector;
     render(focusTarget);
   };
 
@@ -283,6 +356,87 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       );
       return;
     }
+    if (action === 'explorer-toggle') {
+      explorerOpen = !explorerOpen;
+      show(state, null, explorerOpen ? '#explorer-title' : '#explorer-toggle', note);
+      return;
+    }
+    if (action === 'explorer-tab') {
+      const tab = button.dataset.tab;
+      if (!isExplorerTab(tab)) return;
+      explorerOpen = true;
+      explorerTab = tab;
+      show(state, null, `#explorer-tab-${tab}`, note);
+      return;
+    }
+    if (action === 'explorer-focus') {
+      const focus = button.dataset.focus;
+      if (!isExplorerFocus(focus)) return;
+      explorerOpen = true;
+      explorerTab = 'questions';
+      explorerFocus = focus;
+      show(state, null, `#explorer-focus-${focus}`, note);
+      return;
+    }
+    if (action === 'explorer-question') {
+      const criterionId = button.dataset.criterionId ?? '';
+      if (!rubric.criteria.some((item) => item.id === criterionId)) return;
+      explorerOpen = true;
+      explorerTab = 'questions';
+      explorerQuestion = criterionId;
+      show(state, null, `#explorer-q-${criterionId}`, note);
+      return;
+    }
+    if (action === 'open-portfolio') {
+      go({ screen: 'portfolio' }, null, '#portfolio-title');
+      return;
+    }
+    if (action === 'add-portfolio') {
+      const current = currentQueue(state);
+      if (!current) return;
+      addQueued(current, 'button');
+      return;
+    }
+    if (action === 'portfolio-add-scenario') {
+      const scenario = scenarioById(button.dataset.scenarioId ?? '');
+      if (!scenario) return;
+      addQueued({
+        label: scenario.business,
+        scenarioId: scenario.id,
+        answers: copyAnswers(scenario.answers),
+      }, 'card');
+      return;
+    }
+    if (action === 'portfolio-remove') {
+      const id = button.dataset.itemId ?? '';
+      if (!portfolio.some((item) => item.id === id)) return;
+      portfolio = portfolio.filter((item) => item.id !== id);
+      show({ screen: 'portfolio' }, null, '#portfolio-title', 'Removed from the portfolio.');
+      return;
+    }
+    if (action === 'portfolio-reload') {
+      const item = portfolio.find((entry) => entry.id === (button.dataset.itemId ?? ''));
+      if (!item) return;
+      go({
+        screen: 'questions',
+        scenarioId: item.scenarioId,
+        source: item.source,
+        answers: copyAnswers(item.answers),
+        step: 0,
+      }, 'step');
+      return;
+    }
+    if (action === 'download-portfolio-md' || action === 'download-portfolio-json') {
+      if (portfolio.length === 0) return;
+      const matrix = portfolioDocument(rubric, portfolio);
+      const markdown = action === 'download-portfolio-md';
+      downloadText(
+        markdown ? 'ai-workflow-readiness-portfolio.md' : 'ai-workflow-readiness-portfolio.json',
+        markdown ? 'text/markdown' : 'application/json',
+        markdown ? portfolioMarkdown(matrix) : portfolioJson(matrix),
+      );
+      return;
+    }
     if (action === 'trace') {
       const bodyId = button.getAttribute('aria-controls');
       const body = bodyId ? document.getElementById(bodyId) : null;
@@ -339,6 +493,12 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     if (date) date.textContent = localDateStamp();
   });
 
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !explorerOpen) return;
+    explorerOpen = false;
+    show(state, null, '#explorer-toggle', note);
+  });
+
   window.addEventListener('hashchange', () => {
     const parsed = decodeSelections(rubric, window.location.hash);
     if (parsed.status === 'empty') return;
@@ -359,6 +519,73 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   });
 
   render(null);
+
+  function queueFor(answers: AnswerMap): QueueState {
+    return {
+      count: portfolio.length,
+      limit: PORTFOLIO_LIMIT,
+      queued: portfolio.some((item) => answersMatch(rubric, item.answers, answers)),
+    };
+  }
+
+  function currentQueue(current: AppState): {
+    label: string;
+    scenarioId: string | null;
+    source?: 'shared';
+    answers: AnswerMap;
+  } | null {
+    if (current.screen === 'questions' || current.screen === 'results') {
+      return {
+        label: queueLabel(current.scenarioId, current.source, current.answers),
+        scenarioId: current.scenarioId,
+        source: current.source,
+        answers: current.answers,
+      };
+    }
+    if (current.screen === 'what-if') {
+      return {
+        label: queueLabel(current.scenarioId, current.source, current.draft),
+        scenarioId: current.scenarioId,
+        source: current.source,
+        answers: current.draft,
+      };
+    }
+    return null;
+  }
+
+  function queueLabel(scenarioId: string | null, source: 'shared' | undefined, answers: AnswerMap): string {
+    const heading = selectionHeading(scenarioId, source);
+    const scenario = scenarioId ? scenarioById(scenarioId) : undefined;
+    if (!scenario || answersMatch(rubric, answers, scenario.answers)) return heading;
+    return `${heading} (customized)`;
+  }
+
+  function addQueued(
+    current: { label: string; scenarioId: string | null; source?: 'shared'; answers: AnswerMap },
+    focus: 'button' | 'card',
+  ): void {
+    const duplicate = portfolio.some((item) => answersMatch(rubric, item.answers, current.answers));
+    const admission = portfolioAdmission(portfolio.length, duplicate);
+    if (admission === 'duplicate') {
+      show(state, null, '#action-note', 'That workflow is already in the portfolio.');
+      return;
+    }
+    if (admission === 'full') {
+      show(state, null, '#action-note', `The portfolio holds ${PORTFOLIO_LIMIT} workflows. Remove one to add another.`);
+      return;
+    }
+    portfolioSeq += 1;
+    const id = `pf-${portfolioSeq}`;
+    portfolio.push({
+      id,
+      label: current.label,
+      scenarioId: current.scenarioId,
+      source: current.source,
+      answers: copyAnswers(current.answers),
+    });
+    const selector = focus === 'card' ? `#portfolio-item-${id}` : '#add-portfolio';
+    show(state, null, selector, `${current.label} added to the portfolio.`);
+  }
 }
 
 function titleFor(state: AppState, rubric: Rubric): string {
@@ -368,7 +595,16 @@ function titleFor(state: AppState, rubric: Rubric): string {
   if (state.screen === 'results') return 'Scores — AI Workflow Readiness';
   if (state.screen === 'what-if') return 'What-if — AI Workflow Readiness';
   if (state.screen === 'compare') return 'Compare — AI Workflow Readiness';
+  if (state.screen === 'portfolio') return 'Portfolio — AI Workflow Readiness';
   return 'AI Workflow Readiness';
+}
+
+function isExplorerTab(value: string | undefined): value is ExplorerTab {
+  return value !== undefined && (EXPLORER_TABS as readonly string[]).includes(value);
+}
+
+function isExplorerFocus(value: string | undefined): value is ExplorerFocus {
+  return value !== undefined && (EXPLORER_FOCUSES as readonly string[]).includes(value);
 }
 
 function compareFrom(scenarios: readonly Scenario[], scenarioId: string | null): CompareState {

@@ -1,9 +1,9 @@
 {
   "name": "ai-workflow-readiness",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "license": "Apache-2.0",
-  "description": "Educational demo that explains three separate scores for one fictional workflow.",
+  "description": "Educational demo that explains three separate scores for fictional workflows.",
   "type": "module",
   "engines": {
     "node": ">=26.14.0 <27"
