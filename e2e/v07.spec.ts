@@ -118,17 +118,19 @@ test('orients the start screen and filters the library in memory', async ({ page
 
   await page.getByRole('button', { name: 'Try a sample workflow', exact: true }).click();
   await expect(page.locator('#scenario-list button').first()).toBeFocused();
-  await expect(page.locator('#scenario-count')).toHaveText('Showing 13 of 13');
+  await expect(page.locator('#scenario-count')).toHaveText('Showing 16 of 16');
   await expect(page.locator('#work-filter-all')).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Intake & triage (1)', exact: true }).click();
-  await expect(page.locator('#scenario-count')).toHaveText('Showing 1 of 13');
-  await expect(page.locator('#scenario-list button')).toHaveCount(1);
-  await expect(page.locator('#scenario-list button')).toContainText('Quillbark Outfitters');
-  await expect(page.locator('#scenario-list button')).toContainText('Intake & triage');
+  await page.getByRole('button', { name: 'Intake & triage (2)', exact: true }).click();
+  await expect(page.locator('#scenario-count')).toHaveText('Showing 2 of 16');
+  await expect(page.locator('#scenario-list button')).toHaveCount(2);
+  await expect(page.locator('#scenario-list button').nth(0)).toContainText('Quillbark Outfitters');
+  await expect(page.locator('#scenario-list button').nth(1)).toContainText('Fenwhistle Heating & Air');
+  await expect(page.locator('#scenario-list button').nth(0)).toContainText('Intake & triage');
+  await expect(page.locator('#scenario-list button').nth(1)).toContainText('Intake & triage');
   await expect(page.locator('#work-filter-intake-triage')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#work-filter-all')).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'Try a sample workflow', exact: true }).click();
-  await expect(page.locator('#scenario-list button')).toBeFocused();
+  await expect(page.locator('#scenario-list button').first()).toBeFocused();
   await expectNoFreeText(page);
 
   const evidence = await privacyEvidence(page);
@@ -197,7 +199,7 @@ test('passes axe in light and dark on the start screen, a preset, and the empty 
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
   await expectNoSeriousAxe(page);
-  await page.getByRole('button', { name: 'Money & bookkeeping (3)', exact: true }).click();
+  await page.getByRole('button', { name: 'Money & bookkeeping (5)', exact: true }).click();
   await expectNoSeriousAxe(page);
   await page.setViewportSize({ width: 320, height: 700 });
   await expectNoOverflow(page);

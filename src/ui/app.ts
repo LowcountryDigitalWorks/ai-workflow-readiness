@@ -11,6 +11,7 @@ import {
   portfolioMarkdown,
   type PortfolioSource,
 } from '../plan/portfolio';
+import { portfolioCsv } from '../plan/csv';
 import { summaryDocument, summaryJson, summaryMarkdown, type SummaryDocument } from '../plan/summary';
 import type { Rubric, RubricCriterion } from '../rubric/types';
 import {
@@ -558,6 +559,11 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       );
       return;
     }
+    if (action === 'download-portfolio-csv') {
+      if (portfolio.length === 0) return;
+      downloadText('ai-workflow-readiness-portfolio.csv', 'text/csv;charset=utf-8', portfolioCsv(portfolioDocument(rubric, portfolio)));
+      return;
+    }
     if (action === 'trace') {
       const bodyId = button.getAttribute('aria-controls');
       const body = bodyId ? document.getElementById(bodyId) : null;
@@ -625,6 +631,8 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   window.addEventListener('beforeprint', () => {
     const date = document.getElementById('print-date');
     if (date) date.textContent = localDateStamp();
+    const compareDate = document.getElementById('print-compare-date');
+    if (compareDate) compareDate.textContent = localDateStamp();
   });
 
   root.addEventListener('keydown', (event) => {

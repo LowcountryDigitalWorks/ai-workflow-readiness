@@ -243,7 +243,7 @@ describe('portfolio quadrant math', () => {
       ...combinations(markers, 3),
       ...combinations(markers, 4),
     ];
-    expect(groups).toHaveLength(1079);
+    expect(groups).toHaveLength(2500);
     for (const group of groups) {
       const plotted = plotMarkers(group);
       expect(plotted).toHaveLength(group.length);

@@ -104,6 +104,11 @@ export function renderPortfolio(
     downloadButton('Download portfolio Markdown', 'download-portfolio-md'),
     downloadButton('Copy Markdown', 'copy-md'),
     downloadButton('Download portfolio JSON', 'download-portfolio-json'),
+    el('button', {
+      className: 'secondary',
+      text: 'Download portfolio CSV',
+      attrs: { type: 'button', id: 'download-portfolio-csv', 'data-action': 'download-portfolio-csv' },
+    }),
     el('p', { className: 'copy-status', attrs: { id: 'copy-status', role: 'status' } }),
   );
   if (document.workflows.length > 0) {

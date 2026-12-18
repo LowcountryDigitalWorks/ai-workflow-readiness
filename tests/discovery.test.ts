@@ -25,7 +25,7 @@ const rubric = validated.rubric;
 
 describe('work types', () => {
   it('keeps a closed set and filters in memory only', () => {
-    expect(scenarios).toHaveLength(13);
+    expect(scenarios).toHaveLength(16);
     for (const scenario of scenarios) {
       expect(WORK_TYPES).toContain(scenario.workType);
     }
@@ -33,9 +33,10 @@ describe('work types', () => {
     const total = WORK_TYPES.reduce((sum, type) => sum + counts[type], 0);
     expect(total).toBe(scenarios.length);
     for (const type of WORK_TYPES) expect(counts[type]).toBeGreaterThan(0);
-    expect(scenariosForWorkType(scenarios, 'all')).toHaveLength(13);
+    expect(scenariosForWorkType(scenarios, 'all')).toHaveLength(16);
     expect(scenariosForWorkType(scenarios, 'Intake & triage').map((item) => item.id)).toEqual([
       'quillbark-outfitters',
+      'fenwhistle-dispatch',
     ]);
     expect(parseWorkTypeFilter('all')).toBe('all');
     expect(parseWorkTypeFilter('Money & bookkeeping')).toBe('Money & bookkeeping');
@@ -46,16 +47,20 @@ describe('work types', () => {
 describe('compare presets', () => {
   const catalog = explorerCatalog(rubric);
 
-  it('names the three pairs and builds the lesson from the steps that fired', () => {
+  it('names the five pairs and builds the lesson from the steps that fired', () => {
     expect(COMPARE_PRESETS.map((preset) => [preset.leftId, preset.rightId])).toEqual([
       ['buttonlark-homework-club', 'plimwort-salon'],
       ['wrenthrush-landscape', 'hearthline-hardware'],
       ['tidewrack-inn', 'quillbark-outfitters'],
+      ['wickhollow-market', 'wrenthrush-landscape'],
+      ['tradewell-supply', 'bramblewick-general'],
     ]);
     const steps = [
       ['sensitive-or-high-impact-flag', 'proceed-if-thresholds-met'],
       ['risk-at-or-above-hold-threshold', 'proceed-if-thresholds-met'],
       ['pilot-if-thresholds-met', 'pilot-if-thresholds-met'],
+      ['pilot-if-thresholds-met', 'risk-at-or-above-hold-threshold'],
+      ['sensitive-or-high-impact-flag', 'pilot-if-thresholds-met'],
     ];
     COMPARE_PRESETS.forEach((preset, index) => {
       const left = scenarioById(preset.leftId);
