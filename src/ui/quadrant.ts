@@ -171,15 +171,34 @@ export function renderQuadrant(rubric: Rubric, items: readonly QuadrantInput[]):
     attrs: { id: 'quadrant-chart' },
   },
   el('figcaption', { attrs: { id: 'quadrant-caption' }, text: caption }),
-  el('div', { className: 'quadrant-scroll' }, chart),
-  el('ul', { className: 'quadrant-legend' },
-    legendItem('Circle: PROCEED', swatch({ shape: 'circle', className: 'marker-shape marker-proceed cue-low', doubled: false }), { 'data-legend': 'proceed' }),
-    legendItem('Diamond: PILOT', swatch({ shape: 'diamond', className: 'marker-shape marker-pilot cue-low', doubled: false }), { 'data-legend': 'pilot' }),
-    legendItem('Square: PREPARE', swatch({ shape: 'square', className: 'marker-shape marker-prepare cue-low', doubled: false }), { 'data-legend': 'prepare' }),
-    legendItem('Octagon: HOLD', swatch({ shape: 'octagon', className: 'marker-shape marker-hold cue-low', doubled: false }), { 'data-legend': 'hold' }),
-    legendItem('Solid edge: low risk', swatch({ shape: 'circle', className: 'marker-shape cue-low', doubled: false }), { 'data-legend': 'risk-low' }),
-    legendItem('Dashed edge: moderate risk', swatch({ shape: 'circle', className: 'marker-shape cue-moderate', doubled: false }), { 'data-legend': 'risk-moderate' }),
-    legendItem('Double edge: high risk', swatch({ shape: 'circle', className: 'marker-shape cue-high', doubled: true }), { 'data-legend': 'risk-high' }),
+  el('p', { className: 'quadrant-scroll-hint', text: 'Scroll sideways to see the whole chart.' }),
+  el('div', {
+    className: 'quadrant-scroll',
+    attrs: {
+      tabindex: '0',
+      role: 'region',
+      'aria-label': 'Portfolio quadrant chart. Scroll sideways to see the whole chart.',
+    },
+  }, chart),
+  el('div', { className: 'quadrant-legend' },
+    legendGroup('legend-shape', 'Shape = recommendation', [
+      legendItem('Circle: PROCEED', swatch({ shape: 'circle', className: 'marker-shape marker-proceed cue-low', doubled: false }), { 'data-legend': 'proceed' }),
+      legendItem('Diamond: PILOT', swatch({ shape: 'diamond', className: 'marker-shape marker-pilot cue-low', doubled: false }), { 'data-legend': 'pilot' }),
+      legendItem('Square: PREPARE', swatch({ shape: 'square', className: 'marker-shape marker-prepare cue-low', doubled: false }), { 'data-legend': 'prepare' }),
+      legendItem('Octagon: HOLD', swatch({ shape: 'octagon', className: 'marker-shape marker-hold cue-low', doubled: false }), { 'data-legend': 'hold' }),
+    ]),
+    legendGroup('legend-edge', 'Edge = risk band', [
+      legendItem('Solid edge: low risk', swatch({ shape: 'circle', className: 'marker-shape cue-low', doubled: false }), { 'data-legend': 'risk-low' }),
+      legendItem('Dashed edge: moderate risk', swatch({ shape: 'circle', className: 'marker-shape cue-moderate', doubled: false }), { 'data-legend': 'risk-moderate' }),
+      legendItem('Double edge: high risk', swatch({ shape: 'circle', className: 'marker-shape cue-high', doubled: true }), { 'data-legend': 'risk-high' }),
+    ]),
   ),
+  );
+}
+
+function legendGroup(id: string, title: string, items: HTMLElement[]): HTMLElement {
+  return el('div', { className: 'legend-group' },
+    el('p', { className: 'legend-heading', text: title, attrs: { id } }),
+    el('ul', { className: 'legend-list', attrs: { 'aria-labelledby': id } }, ...items),
   );
 }

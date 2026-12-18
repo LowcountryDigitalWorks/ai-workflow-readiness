@@ -102,7 +102,8 @@ a { color: var(--accent); }
 }
 
 h1:focus:not(:focus-visible),
-h2:focus:not(:focus-visible) {
+h2:focus:not(:focus-visible),
+#compare-lesson:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -768,6 +769,22 @@ button.path-card {
 
 .result-actions { display: grid; gap: var(--space-3); }
 .nav-primary, .nav-secondary { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.result-action-groups { display: grid; gap: var(--space-3); }
+.action-cluster {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: var(--space-3);
+  background: var(--card);
+}
+.action-cluster-title {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
 
 .site-header.is-compact {
   padding: var(--space-3) 0;
@@ -915,8 +932,8 @@ button[aria-pressed="true"] {
 #explorer-ladder { margin: 0 0 var(--space-4); padding-left: 1.2rem; }
 #explorer-ladder li { margin: 0 0 var(--space-3); }
 #explorer-ladder h3 { font-size: 1.05rem; margin: 0 0 var(--space-2); }
-#explorer-ladder p, .rule-id { margin: 0 0 var(--space-2); }
-.rule-id { color: var(--muted); font-size: 0.85rem; }
+#explorer-ladder p, .step-plain { margin: 0 0 var(--space-2); }
+.step-plain { color: var(--muted); font-size: 0.85rem; }
 
 .portfolio-grid {
   display: grid;
@@ -931,6 +948,13 @@ button[aria-pressed="true"] {
 .quadrant-caption {
   font-weight: 700;
   max-width: none;
+}
+
+.quadrant-scroll-hint {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
 }
 
 .quadrant-scroll {
@@ -953,6 +977,12 @@ button[aria-pressed="true"] {
 .guide-line { fill: none; stroke: var(--ink); stroke-width: 1.25; stroke-dasharray: 5 4; }
 .axis-line { fill: none; stroke: var(--ink); stroke-width: 2; }
 .axis-label, .tick-label, .marker-label { fill: var(--ink); font-weight: 700; }
+.marker-label {
+  paint-order: stroke;
+  stroke: var(--card);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
 .axis-label-x, .tick-label-x { text-anchor: middle; }
 .axis-label-y, .marker-label.is-start { text-anchor: start; }
 .tick-label-y, .marker-label.is-end { text-anchor: end; }
@@ -969,19 +999,35 @@ button[aria-pressed="true"] {
 .quadrant-marker.is-active .marker-shape { stroke-width: 3.5; }
 
 .quadrant-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  list-style: none;
-  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
   margin: var(--space-3) 0 0;
 }
 
-.quadrant-legend li {
+.legend-group { min-width: 0; }
+
+.legend-heading {
+  margin: 0 0 var(--space-2);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.legend-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.legend-list li {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   font-weight: 700;
+  min-width: 0;
 }
 
 .legend-swatch { width: 1.35rem; height: 1.35rem; flex: none; }
@@ -1072,15 +1118,12 @@ button[aria-pressed="true"] {
   margin: var(--space-4) auto;
 }
 
-@media (max-width: 24rem) {
+@media (max-width: 47.99rem) {
   .compare-pickers select,
   .compare-pickers option {
     font-size: 0.8125rem;
     line-height: 1.35;
   }
-}
-
-@media (max-width: 47.99rem) {
   .quadrant-svg { min-width: 34rem; }
   main.has-sticky-nav { padding-bottom: 8.5rem; }
   .nav-sticky {
@@ -1102,6 +1145,8 @@ button[aria-pressed="true"] {
   .compare-grid { grid-template-columns: 1fr 1fr; }
   .compare-pickers { grid-template-columns: 1fr 1fr; }
   .portfolio-grid { grid-template-columns: 1fr 1fr; }
+  .result-action-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quadrant-scroll-hint { display: none; }
 }
 
 @media (min-width: 64rem) {
@@ -1118,6 +1163,7 @@ button[aria-pressed="true"] {
   .marker-shape, .guide-line, .axis-line, .scale-axis, .scale-tick { stroke: CanvasText; }
   .plot-surface, .marker-shape { fill: Canvas; }
   .marker-label, .axis-label, .tick-label, .scale-value { fill: CanvasText; }
+  .marker-label { stroke: Canvas; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1204,6 +1250,7 @@ button[aria-pressed="true"] {
     font-size: 12pt;
   }
   .quadrant-scroll { overflow: visible; }
+  .quadrant-scroll-hint { display: none !important; }
   #portfolio .quadrant-svg {
     background: #fff;
     border-color: #111;
@@ -1216,4 +1263,5 @@ button[aria-pressed="true"] {
   .plot-surface, .marker-shape { fill: #fff; stroke: #111; }
   .guide-line, .axis-line, .scale-axis, .scale-tick { stroke: #111; }
   .marker-label, .axis-label, .tick-label, .scale-value { fill: #111; }
+  .marker-label { stroke: #fff; }
 }
