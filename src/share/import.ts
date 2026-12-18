@@ -7,7 +7,7 @@ export const MAX_IMPORT_BYTES = 64 * 1024;
 
 export const IMPORT_NOTICES = {
   rejected: 'This file could not be read. Nothing was changed.',
-  partial: 'Some selections in the file were skipped because they are not in this rubric.',
+  partial: 'Some selections in the file were skipped because an entry was unrecognized, duplicated, or in conflict.',
 } as const;
 
 export interface ImportRead {

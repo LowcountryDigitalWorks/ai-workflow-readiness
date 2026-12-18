@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { compareEvaluations, evaluate, formatChange, fragilityChecks, holdQuestionIds, holdStepNote, pathForward } from '../engine';
-import type { Evaluation, EvaluationComparison, FragilityCheck, PathStep, TraceChange, TraceEntry } from '../engine';
+import type { Evaluation, EvaluationComparison, FragilityCheck, PathStep, SensitivityMove, TraceChange, TraceEntry } from '../engine';
+import { decisionMargins } from '../plan/margin';
 import { checklistFor, type PrePilotChecklist } from '../plan/checklist';
 import { completionCounts, nextUnansweredIndex } from '../plan/progress';
 import { summaryLines, traceAmount } from '../plan/summary';
@@ -203,6 +204,99 @@ function pathPanel(rubric: Rubric, answers: AnswerMap): HTMLElement {
     el('ol', { attrs: { id: 'path-steps' } }, ...path.steps.map((step) => pathStep(rubric, step))),
   );
   return section;
+}
+
+function marginPanel(rubric: Rubric, answers: AnswerMap): HTMLElement {
+  const report = decisionMargins(rubric, answers);
+  const sensitivity = report.sensitivity;
+  const panel = el('details', {
+    className: 'margin-panel',
+    attrs: {
+      id: 'decision-margins',
+      open: '',
+      'data-decision-step': report.gate.step,
+      'data-margin-recommendation': report.recommendation,
+      'data-sensitivity': sensitivity.applicable ? 'true' : 'false',
+    },
+  },
+  el('summary', {},
+    el('h2', { text: 'Decision margins', attrs: { id: 'decision-margins-title' } }),
+  ),
+  el('p', {
+    attrs: { id: 'decision-gate', 'data-gate': report.gate.title, 'data-step-index': String(report.gate.index) },
+    text: report.gate.detail,
+  }),
+  el('p', { text: 'Each distance belongs to one score. The three scores stay on separate rows.' }),
+  el('ul', { attrs: { id: 'margin-scores' } }, ...report.scores.map((score) => el('li', {
+    text: `${score.title}. ${score.text}`,
+    attrs: {
+      'data-margin-score': score.score,
+      'data-points': String(score.points),
+      'data-relation': score.relation,
+      'data-line': String(score.line),
+      'data-line-id': score.lineId,
+    },
+  }))),
+  el('h3', { text: 'Closest one-step change', attrs: { id: 'margin-sensitivity-title' } }),
+  );
+  if (!sensitivity.applicable) {
+    panel.append(el('p', {
+      attrs: { id: 'margin-sensitivity-empty' },
+      text: 'HOLD is the last step on this ladder. Moving one answer by one step cannot downgrade it.',
+    }));
+    return panel;
+  }
+  if (sensitivity.moves.length === 0) {
+    panel.append(el('p', {
+      attrs: { id: 'margin-sensitivity-empty' },
+      text: 'No one-step change to a single answer moves these scores closer to a weaker recommendation.',
+    }));
+    return panel;
+  }
+  const lead = sensitivity.moves.length === 1
+    ? 'This is the single answer that, moved one step, lands closest to a weaker recommendation.'
+    : `These ${sensitivity.moves.length} answers, each moved one step, land closest to a weaker recommendation.`;
+  panel.append(
+    el('p', { text: `${lead} One question each. Each score stays on its own row.` }),
+    el('ol', { attrs: { id: 'margin-calls' } }, ...sensitivity.moves.map((move) => marginCall(rubric, move))),
+  );
+  return panel;
+}
+
+function marginCall(rubric: Rubric, move: SensitivityMove): HTMLElement {
+  const criterion = rubric.criteria.find((item) => item.id === move.criterionId);
+  const prompt = criterion?.prompt ?? move.criterionId;
+  const from = criterion ? optionLabels(criterion, move.from) : move.from.join(', ');
+  const to = criterion ? optionLabels(criterion, move.to) : move.to.join(', ');
+  const outcome = move.downgrades
+    ? `This one-step change downgrades ${move.fromRecommendation} to ${move.toRecommendation}.`
+    : `The recommendation stays ${move.toRecommendation}. ${slackLabel(move.slackAfter)}`;
+  return el('li', {
+    className: 'margin-call',
+    attrs: {
+      'data-margin-criterion': move.criterionId,
+      'data-downgrades': move.downgrades ? 'true' : 'false',
+      'data-slack': String(move.slackAfter),
+      'data-to': move.to.join('+'),
+    },
+  },
+  el('p', { className: 'margin-call-title', text: prompt }),
+  el('p', { text: `From ${from} to ${to}.` }),
+  el('p', { text: outcome, attrs: { 'data-margin-outcome': move.toRecommendation } }),
+  el('ul', { className: 'side-scores' }, ...SCORE_NAMES.map((score) => el('li', {
+    text: `${rubric.scoreCopy[score].title} ${move[score].before} to ${move[score].after}`,
+    attrs: {
+      'data-margin-score-change': score,
+      'data-before': String(move[score].before),
+      'data-after': String(move[score].after),
+    },
+  }))),
+  );
+}
+
+function slackLabel(points: number): string {
+  if (points === 1) return '1 point of slack remains before a downgrade.';
+  return `${points} points of slack remain before a downgrade.`;
 }
 
 function fragilityPanel(rubric: Rubric, answers: AnswerMap): HTMLElement {
@@ -799,6 +893,7 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
       el('p', { text: 'Opportunity, readiness, and risk are not added together and not averaged.' }),
       el('div', { className: 'scores' }, ...SCORE_NAMES.map((score) => scoreCard(rubric, result, score))),
     ),
+    marginPanel(rubric, state.answers),
     pathPanel(rubric, state.answers),
     fragilityPanel(rubric, state.answers),
     el('section', { attrs: { 'aria-labelledby': 'checklist-title' } },
@@ -1086,7 +1181,7 @@ export function renderCompare(main: HTMLElement, rubric: Rubric, scenarios: read
       if (leftStep && rightStep) {
         screen.append(el('p', {
           className: 'lesson',
-          attrs: { id: 'compare-lesson' },
+          attrs: { id: 'compare-lesson', tabindex: '-1' },
           text: compareLessonCaption(
             { business: left.business, step: leftStep },
             { business: right.business, step: rightStep },

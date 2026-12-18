@@ -75,6 +75,41 @@ export function thresholdGap(score: ScoreName, value: number, thresholds: Thresh
   return `${points(pilot - n)} below the pilot line of ${pilot}.`;
 }
 
+export interface ThresholdMargin {
+  points: number;
+  relation: 'above' | 'below' | 'at';
+  line: number;
+  lineId: 'pilot' | 'proceed' | 'proceed-max' | 'hold';
+  /** Same sentence as `thresholdGap`, so the scale and the margin panel stay aligned. */
+  text: string;
+}
+
+/**
+ * The leading distance in `thresholdGap`: how far this score is from the next cutoff.
+ * Opportunity and readiness count toward the next unmet line, then the proceed line once it is met.
+ * Risk counts toward the proceed maximum, then the hold line once that maximum is passed.
+ */
+export function thresholdMargin(score: ScoreName, value: number, thresholds: Thresholds): ThresholdMargin {
+  const text = thresholdGap(score, value, thresholds);
+  const n = asScore(value);
+  if (score === 'risk') {
+    const proceedMax = thresholds.proceed.riskMax;
+    const hold = thresholds.riskHold;
+    if (n > hold) return { points: n - hold, relation: 'above', line: hold, lineId: 'hold', text };
+    if (n === hold) return { points: 0, relation: 'at', line: hold, lineId: 'hold', text };
+    if (n > proceedMax) return { points: n - proceedMax, relation: 'above', line: proceedMax, lineId: 'proceed-max', text };
+    if (n === proceedMax) return { points: 0, relation: 'at', line: proceedMax, lineId: 'proceed-max', text };
+    return { points: proceedMax - n, relation: 'below', line: proceedMax, lineId: 'proceed-max', text };
+  }
+  const pilot = score === 'opportunity' ? thresholds.pilot.opportunityMin : thresholds.pilot.readinessMin;
+  const proceed = score === 'opportunity' ? thresholds.proceed.opportunityMin : thresholds.proceed.readinessMin;
+  if (n > proceed) return { points: n - proceed, relation: 'above', line: proceed, lineId: 'proceed', text };
+  if (n === proceed) return { points: 0, relation: 'at', line: proceed, lineId: 'proceed', text };
+  if (n > pilot) return { points: proceed - n, relation: 'below', line: proceed, lineId: 'proceed', text };
+  if (n === pilot) return { points: 0, relation: 'at', line: pilot, lineId: 'pilot', text };
+  return { points: pilot - n, relation: 'below', line: pilot, lineId: 'pilot', text };
+}
+
 /** Horizontal position of the score mark on a 0–100 scale. */
 export function scaleMarkerX(value: number): number {
   return asScore(value);

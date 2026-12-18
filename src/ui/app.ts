@@ -28,7 +28,7 @@ import { copyText } from './copy-text';
 import { downloadText } from './download';
 import { el } from './dom';
 import { renderExplorer } from './explorer';
-import { viewHeadingId } from './focus';
+import { focusSelector, viewHeadingId } from './focus';
 import { renderPortfolio } from './portfolio';
 import { renderCompare, renderQuestions, renderResults, renderStart, renderWhatIf, selectionHeading } from './render';
 import {
@@ -63,6 +63,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   let explorerQuestion = rubric.criteria[0]?.id ?? '';
   let workFilter: WorkTypeFilter = 'all';
   let loadToken = 0;
+  let presetFromPointer = false;
 
   const initial = decodeSelections(rubric, window.location.hash);
   if (initial.status === 'applied') {
@@ -72,7 +73,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     banner = initial.notice;
   }
 
-  const render = (focusTarget: FocusTarget): void => {
+  const render = (focusTarget: FocusTarget, holdFocus = false): void => {
     const compact = state.screen === 'questions';
     const header = el('header', { className: compact ? 'site-header is-compact' : 'site-header' }, el('div', { className: 'wrap' },
       el('a', { className: 'skip', text: 'Skip to content', attrs: { href: '#content' } }),
@@ -154,19 +155,16 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     if (focusTarget === 'step') document.getElementById('step-title')?.focus();
     else if (focusTarget === 'results') document.getElementById('rec-title')?.focus();
     else if (focusTarget === 'question') document.getElementById('question')?.focus();
-    else if (pendingSelector) {
-      const node = document.querySelector(pendingSelector);
-      if (node instanceof HTMLElement) node.focus();
-    }
+    else if (pendingSelector) focusSelector(pendingSelector, holdFocus);
     pendingSelector = null;
   };
 
-  const go = (next: AppState, focusTarget: FocusTarget, selector?: string): void => {
+  const go = (next: AppState, focusTarget: FocusTarget, selector?: string, holdFocus = false): void => {
     loadToken += 1;
     note = null;
     state = next;
     pendingSelector = selector ?? null;
-    render(focusTarget);
+    render(focusTarget, holdFocus);
   };
 
   const show = (next: AppState, focusTarget: FocusTarget, selector: string | null, message: string | null): void => {
@@ -177,7 +175,16 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     render(focusTarget);
   };
 
+  root.addEventListener('pointerdown', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const button = target.closest('button');
+    presetFromPointer = button instanceof HTMLButtonElement && button.dataset.action === 'compare-preset';
+  });
+
   root.addEventListener('click', (event) => {
+    const fromPointer = presetFromPointer;
+    presetFromPointer = false;
     const target = event.target;
     if (!(target instanceof Element)) return;
     const marker = target.closest('[data-action="portfolio-focus"]');
@@ -228,11 +235,12 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     if (action === 'compare-preset') {
       const preset = comparePresetById(button.dataset.presetId ?? '');
       if (!preset || !scenarioById(preset.leftId) || !scenarioById(preset.rightId)) return;
+      const keyboard = event.detail === 0 || !fromPointer;
       go({
         screen: 'compare',
         leftId: preset.leftId,
         rightId: preset.rightId,
-      }, null, `#${viewHeadingId('compare')}`);
+      }, null, '#compare-lesson', keyboard);
       return;
     }
     if (action === 'back' && state.screen === 'questions' && state.step > 0) {
