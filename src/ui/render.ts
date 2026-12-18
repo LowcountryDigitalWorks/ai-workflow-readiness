@@ -22,6 +22,7 @@ import {
 } from '../scenarios/scenarios';
 import { el } from './dom';
 import { queueButton } from './portfolio';
+import { thresholdScale } from './threshold';
 import { changedCriterionIds, type AnswerMap, type CompareState, type QuestionState, type QueueState, type ResultState, type WhatIfState, type WorkflowSource } from './state';
 
 const TRACE_LABEL: Record<TraceEntry['kind'], string> = {
@@ -399,9 +400,9 @@ export function renderStart(
   main.append(
     el('section', {
       className: 'why-scores',
-      attrs: { 'aria-labelledby': 'why-scores-title' },
+      attrs: { 'aria-labelledby': 'start-title' },
     },
-    el('h2', { text: 'Why three scores', attrs: { id: 'why-scores-title' } }),
+    el('h2', { text: 'Why three scores', attrs: { id: 'start-title', tabindex: '-1' } }),
     el('p', { text: 'Kept separate, never blended.' }),
     el('div', { className: 'scores score-copy' }, ...SCORE_NAMES.map((score) => {
       const copy = rubric.scoreCopy[score];
@@ -596,7 +597,15 @@ export function renderQuestions(main: HTMLElement, rubric: Rubric, state: Questi
   );
 }
 
-function scoreMeter(title: string, score: number, band: string, baseline?: number): HTMLElement {
+function scoreMeter(
+  rubric: Rubric,
+  scoreName: ScoreName,
+  title: string,
+  score: number,
+  band: string,
+  baseline?: number,
+  compact = false,
+): HTMLElement {
   const meter = el('meter', {
     className: 'sr-only',
     text: `${score} out of 100, ${band} band`,
@@ -632,6 +641,7 @@ function scoreMeter(title: string, score: number, band: string, baseline?: numbe
       ),
     ),
     meter,
+    thresholdScale(rubric, scoreName, score, compact),
   );
 }
 
@@ -648,7 +658,7 @@ function scoreCard(rubric: Rubric, result: Evaluation, score: ScoreName): HTMLEl
     el('span', { className: 'outof', text: ' / 100' }),
   ),
   el('p', { className: 'band', text: `Band: ${block.band}` }),
-  scoreMeter(copy.title, block.score, block.band),
+  scoreMeter(rubric, score, copy.title, block.score, block.band),
   el('p', { text: copy.summary }));
 }
 
@@ -810,6 +820,7 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
       el('div', { className: 'nav-secondary' },
         actionButton('Print summary', 'print'),
         actionButton('Download Markdown', 'download-md'),
+        actionButton('Copy Markdown', 'copy-md'),
         actionButton('Download JSON', 'download-json'),
         queueButton(queue),
         actionButton('Compare two scenarios', 'compare'),
@@ -820,6 +831,7 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
         text: 'Choose another workflow',
         attrs: { type: 'button', 'data-action': 'restart' },
       }),
+      el('p', { className: 'copy-status', attrs: { id: 'copy-status', role: 'status' } }),
     ),
     shareBox(),
     loadJsonControl(),
@@ -862,7 +874,7 @@ function renderDelta(rubric: Rubric, comparison: EvaluationComparison): HTMLElem
         text: direction.label,
       }),
     ),
-    scoreMeter(title, score.current, score.currentBand, score.baseline),
+    scoreMeter(rubric, score.score, title, score.current, score.currentBand, score.baseline, true),
     el('p', { text: band }));
   });
   return el('section', { attrs: { 'aria-labelledby': 'delta-title' } },
@@ -1031,9 +1043,11 @@ function sideScoreList(rubric: Rubric, result: Evaluation): HTMLElement {
   return el('ul', { className: 'side-scores' }, ...SCORE_NAMES.map((score) => {
     const block = result[score];
     return el('li', {
-      text: `${rubric.scoreCopy[score].title} ${block.score}, band ${block.band}`,
       attrs: { 'data-side-score': score, 'data-value': String(block.score) },
-    });
+    },
+    el('span', { text: `${rubric.scoreCopy[score].title} ${block.score}, band ${block.band}` }),
+    thresholdScale(rubric, score, block.score, true),
+    );
   }));
 }
 

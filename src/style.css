@@ -866,6 +866,91 @@ button[aria-pressed="true"] {
   gap: var(--space-3);
 }
 
+.quadrant-panel {
+  margin: 0 0 var(--space-5);
+  min-width: 0;
+}
+
+.quadrant-caption {
+  font-weight: 700;
+  max-width: none;
+}
+
+.quadrant-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.plot-surface { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+.guide-line { fill: none; stroke: var(--ink); stroke-width: 1.25; stroke-dasharray: 5 4; }
+.axis-line { fill: none; stroke: var(--ink); stroke-width: 2; }
+.axis-label, .tick-label, .marker-label { fill: var(--ink); font-weight: 700; }
+.axis-label-x, .tick-label-x { text-anchor: middle; }
+.axis-label-y, .marker-label.is-start { text-anchor: start; }
+.tick-label-y, .marker-label.is-end { text-anchor: end; }
+
+.quadrant-marker { cursor: pointer; }
+.marker-shape { fill: var(--card); stroke: var(--ink); stroke-width: 2; }
+.marker-proceed { stroke: var(--proceed); }
+.marker-pilot { stroke: var(--pilot); }
+.marker-prepare { stroke: var(--prepare); }
+.marker-hold { stroke: var(--hold); }
+.cue-moderate { stroke-dasharray: 3.2 2.2; }
+.cue-high-inner { fill: none; }
+.quadrant-marker.is-active .marker-shape { stroke-width: 3.5; }
+
+.quadrant-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-3) 0 0;
+}
+
+.quadrant-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 700;
+}
+
+.legend-swatch { width: 1.35rem; height: 1.35rem; flex: none; }
+
+.portfolio-card.is-highlighted {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.threshold-scale { margin-top: var(--space-2); }
+.threshold-svg { display: block; width: 100%; max-width: 100%; height: auto; aspect-ratio: 108 / 16; }
+.scale-axis, .scale-tick { fill: none; stroke: var(--ink); }
+.scale-axis { stroke-width: 1.25; }
+.scale-tick { stroke-width: 1.75; }
+.scale-tick-pilot { stroke: var(--pilot); }
+.scale-tick-proceed, .scale-tick-proceed-max { stroke: var(--proceed); }
+.scale-tick-hold { stroke: var(--hold); }
+.scale-value { fill: var(--ink); stroke: var(--card); stroke-width: 0.7; }
+.threshold-note { margin: var(--space-2) 0 var(--space-1); }
+.threshold-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.threshold-scale.is-compact .threshold-note { font-size: 0.85rem; margin-bottom: 0; }
+.copy-status { color: var(--ink); font-weight: 700; min-height: 1.5rem; }
+
 .portfolio-card .nav { margin-bottom: 0; }
 .portfolio-card p { max-width: none; }
 
@@ -939,7 +1024,10 @@ button[aria-pressed="true"] {
 
 @media (forced-colors: active) {
   :focus { outline: 3px solid Highlight; }
-  .rec, .choice, button, .score-card { border: 2px solid ButtonText; }
+  .rec, .choice, button, .score-card, .quadrant-marker { border: 2px solid ButtonText; }
+  .marker-shape, .guide-line, .axis-line, .scale-axis, .scale-tick { stroke: CanvasText; }
+  .plot-surface, .marker-shape { fill: Canvas; }
+  .marker-label, .axis-label, .tick-label, .scale-value { fill: CanvasText; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1004,4 +1092,8 @@ button[aria-pressed="true"] {
   .print-score-name { display: block; font-weight: 700; }
   #print-disclaimer { margin-top: 8pt; }
   a { color: #111; text-decoration: none; }
+  .quadrant-panel { break-inside: avoid; }
+  .plot-surface, .marker-shape { fill: #fff; stroke: #111; }
+  .guide-line, .axis-line, .scale-axis, .scale-tick { stroke: #111; }
+  .marker-label, .axis-label, .tick-label, .scale-value { fill: #111; }
 }
