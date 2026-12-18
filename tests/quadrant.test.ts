@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { portfolioDocument, portfolioMarkdown } from '../src/plan/portfolio';
+import { evaluate } from '../src/engine';
 import {
   QUADRANT_LAYOUT,
+  centerLimits,
   gatesFromThresholds,
   guideLines,
+  labelBox,
   labelPlacement,
   markerCaption,
   markerGeometry,
@@ -14,11 +17,13 @@ import {
   plotX,
   plotY,
   quadrantPositionNote,
+  type LabelBox,
+  type PlottedMarker,
   type QuadrantInput,
 } from '../src/plan/quadrant';
 import raw from '../src/rubric/rubric.v1.json' with { type: 'json' };
 import { validateRubric } from '../src/rubric/validate';
-import { scenarios } from '../src/scenarios/scenarios';
+import { STARTER_SET_IDS, scenarios } from '../src/scenarios/scenarios';
 import { describe, expect, it } from 'vitest';
 
 const validated = validateRubric(raw);
@@ -106,7 +111,8 @@ describe('portfolio quadrant math', () => {
       point({ id: 'a', label: 'Plimwort Salon', recommendation: 'PROCEED', opportunity: 80, readiness: 100, risk: 30 }),
       point({ id: 'b', label: 'Buttonlark Homework Club', recommendation: 'HOLD', opportunity: 80, readiness: 100, risk: 38 }),
     ]);
-    expect(shared[0]?.cy).not.toBe(shared[1]?.cy);
+    expect(shared[0]?.cx).not.toBe(shared[1]?.cx);
+    expect(shared[0]?.cy).toBe(shared[1]?.cy);
     expect(shared.map((item) => item.shape)).toEqual(['circle', 'octagon']);
     expect(shared[0]?.caption).toBe('Plimwort');
     expect(shared[1]?.caption).toBe('Buttonlark');
@@ -143,4 +149,95 @@ describe('portfolio quadrant math', () => {
     expect(markdown).toContain(`- ${document.workflows[0]?.quadrant}`);
     expect(markdown).not.toMatch(/overall|blended|composite/i);
   });
+
+  it('keeps every marker shape inside the plot, including shared edge points', () => {
+    const starter = STARTER_SET_IDS.map((id) => {
+      const scenario = scenarios.find((item) => item.id === id);
+      if (!scenario) throw new Error(id);
+      const result = evaluate(rubric, scenario.answers);
+      return point({
+        id: scenario.id,
+        label: scenario.business,
+        recommendation: result.recommendation,
+        opportunity: result.opportunity.score,
+        readiness: result.readiness.score,
+        risk: result.risk.score,
+        riskBand: result.risk.band,
+      });
+    });
+    const corners = [
+      point({ id: 'origin-a', label: 'Origin Alpha', recommendation: 'HOLD', opportunity: 0, readiness: 0 }),
+      point({ id: 'origin-b', label: 'Origin Bravo', recommendation: 'PREPARE', opportunity: 0, readiness: 0 }),
+      point({ id: 'far-a', label: 'Far Alpha', recommendation: 'PROCEED', opportunity: 100, readiness: 100 }),
+      point({ id: 'far-b', label: 'Far Bravo', recommendation: 'PILOT', opportunity: 100, readiness: 100 }),
+      point({ id: 'top-a', label: 'Plimwort Salon', recommendation: 'PROCEED', opportunity: 80, readiness: 100, risk: 30 }),
+      point({ id: 'top-b', label: 'Buttonlark Homework Club', recommendation: 'HOLD', opportunity: 80, readiness: 100, risk: 38 }),
+    ];
+    const limits = centerLimits();
+    const cases = [
+      starter,
+      corners.slice(0, 2),
+      corners.slice(2, 4),
+      corners.slice(4),
+      corners.slice(0, 1),
+      corners.slice(2, 3),
+    ];
+    for (const markers of cases.map((items) => plotMarkers(items))) {
+      expect(markers.length).toBeGreaterThan(0);
+      const boxes: LabelBox[] = [];
+      for (const marker of markers) {
+        expect(marker.cx).toBeGreaterThanOrEqual(limits.minX);
+        expect(marker.cx).toBeLessThanOrEqual(limits.maxX);
+        expect(marker.cy).toBeGreaterThanOrEqual(limits.minY);
+        expect(marker.cy).toBeLessThanOrEqual(limits.maxY);
+        expectShapeInsidePlot(marker);
+        const box = labelBox(marker.labelX, marker.labelY, marker.labelAnchor, marker.caption);
+        expect(box.x1).toBeGreaterThanOrEqual(0);
+        expect(box.y1).toBeGreaterThanOrEqual(0);
+        expect(box.x2).toBeLessThanOrEqual(QUADRANT_LAYOUT.viewWidth);
+        expect(box.y2).toBeLessThanOrEqual(QUADRANT_LAYOUT.viewHeight);
+        boxes.push(box);
+      }
+      for (let left = 0; left < boxes.length; left += 1) {
+        for (let right = left + 1; right < boxes.length; right += 1) {
+          const a = boxes[left];
+          const b = boxes[right];
+          if (!a || !b) continue;
+          const overlap = a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
+          expect(overlap).toBe(false);
+        }
+      }
+    }
+    const shared = plotMarkers(corners.slice(4));
+    expect(shared[0]?.cx).not.toBe(shared[1]?.cx);
+    expect(shared[0]?.labelY).not.toBe(shared[1]?.labelY);
+  });
 });
+
+function expectShapeInsidePlot(marker: PlottedMarker): void {
+  const { left, top, width, height, markerRadius } = QUADRANT_LAYOUT;
+  const right = left + width;
+  const bottom = top + height;
+  const geometry = markerGeometry(marker.shape, marker.cx, marker.cy, markerRadius);
+  if (geometry.kind === 'circle') {
+    expect(geometry.cx - geometry.r).toBeGreaterThan(left);
+    expect(geometry.cx + geometry.r).toBeLessThan(right);
+    expect(geometry.cy - geometry.r).toBeGreaterThan(top);
+    expect(geometry.cy + geometry.r).toBeLessThan(bottom);
+    return;
+  }
+  if (geometry.kind === 'rect') {
+    expect(geometry.x).toBeGreaterThan(left);
+    expect(geometry.y).toBeGreaterThan(top);
+    expect(geometry.x + geometry.width).toBeLessThan(right);
+    expect(geometry.y + geometry.height).toBeLessThan(bottom);
+    return;
+  }
+  for (const pair of geometry.points.split(' ')) {
+    const [x, y] = pair.split(',').map(Number);
+    expect(x).toBeGreaterThan(left);
+    expect(x).toBeLessThan(right);
+    expect(y).toBeGreaterThan(top);
+    expect(y).toBeLessThan(bottom);
+  }
+}

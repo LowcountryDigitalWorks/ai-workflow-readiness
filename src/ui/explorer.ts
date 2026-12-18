@@ -40,7 +40,7 @@ export function renderExplorer(main: HTMLElement, catalog: ExplorerCatalog, view
   },
   el('h2', { text: 'How scoring works', attrs: { id: 'explorer-title', tabindex: '-1' } }),
   el('p', {
-    text: `Rubric ${catalog.rubricVersion}. Bands, thresholds, option deltas, hard-stop flags, and the decision ladder are read from the rubric. PRECEDENCE_STEPS sets the order. The three scores are not added together.`,
+    text: `Rubric ${catalog.rubricVersion}. Bands, thresholds, option deltas, hard-stop flags, and the decision ladder are read from the rubric. The ladder sets the order. The three scores are not added together.`,
   }),
   el('div', { className: 'tab-row', attrs: { role: 'group', 'aria-label': 'Scoring reference' } },
     ...EXPLORER_TABS.map((tab) => pressedButton(TAB_LABEL[tab], view.tab === tab, {

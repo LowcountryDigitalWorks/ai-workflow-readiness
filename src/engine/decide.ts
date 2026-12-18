@@ -32,7 +32,7 @@ export function decide(
   return {
     recommendation: 'PREPARE',
     step: 'prepare',
-    why: 'Precedence step 5 (prepare): no earlier step matched.',
+    why: 'Step 5 of the decision ladder: no earlier step matched.',
   };
 }
 
@@ -53,7 +53,7 @@ function matchStep(
       return {
         recommendation: 'HOLD',
         step,
-        why: `HOLD precedence step 1 (sensitive-or-high-impact-flag): ${labels.join('; ')}. A sensitive-data or high-impact flag forces HOLD regardless of the three scores.`,
+        why: `HOLD precedence step 1: ${labels.join('; ')}. A sensitive-data or high-impact flag forces HOLD regardless of the three scores.`,
       };
     }
     case 'risk-at-or-above-hold-threshold': {
@@ -61,7 +61,7 @@ function matchStep(
       return {
         recommendation: 'HOLD',
         step,
-        why: `HOLD precedence step 2 (risk-at-or-above-hold-threshold): the risk score is ${scores.risk}, which is at or above ${rubric.thresholds.riskHold}.`,
+        why: `HOLD precedence step 2: the risk score is ${scores.risk}, which is at or above ${rubric.thresholds.riskHold}.`,
       };
     }
     case 'proceed-if-thresholds-met': {
@@ -76,7 +76,7 @@ function matchStep(
       return {
         recommendation: 'PROCEED',
         step,
-        why: `Precedence step 3 (proceed-if-thresholds-met): opportunity ${scores.opportunity} is at least ${gate.opportunityMin}, readiness ${scores.readiness} is at least ${gate.readinessMin}, and risk ${scores.risk} is at most ${gate.riskMax}.`,
+        why: `Step 3 of the decision ladder: opportunity ${scores.opportunity} is at least ${gate.opportunityMin}, readiness ${scores.readiness} is at least ${gate.readinessMin}, and risk ${scores.risk} is at most ${gate.riskMax}.`,
       };
     }
     case 'pilot-if-thresholds-met': {
@@ -91,14 +91,14 @@ function matchStep(
       return {
         recommendation: 'PILOT',
         step,
-        why: `Precedence step 4 (pilot-if-thresholds-met): opportunity ${scores.opportunity} is at least ${gate.opportunityMin}, readiness ${scores.readiness} is at least ${gate.readinessMin}, and risk ${scores.risk} is at most ${gate.riskMax}. Earlier steps did not match.`,
+        why: `Step 4 of the decision ladder: opportunity ${scores.opportunity} is at least ${gate.opportunityMin}, readiness ${scores.readiness} is at least ${gate.readinessMin}, and risk ${scores.risk} is at most ${gate.riskMax}. Earlier steps did not match.`,
       };
     }
     case 'prepare':
       return {
         recommendation: 'PREPARE',
         step,
-        why: 'Precedence step 5 (prepare): the answers do not clear the pilot bar, and no HOLD rule fired.',
+        why: 'Step 5 of the decision ladder: the answers do not clear the pilot bar, and no HOLD rule fired.',
       };
     default:
       return null;

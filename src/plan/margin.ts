@@ -44,7 +44,7 @@ const GATE_TITLE: Record<PrecedenceStep, string> = {
 export function governingGate(rubric: Rubric, step: PrecedenceStep): GateDescription {
   const index = PRECEDENCE_STEPS.indexOf(step) + 1;
   const title = GATE_TITLE[step];
-  const lead = `Step ${index} of PRECEDENCE_STEPS (${step}) governs this result: ${title}.`;
+  const lead = `Step ${index} of the decision ladder governs this result: ${title}.`;
   return { step, index, title, detail: `${lead} ${gateRest(rubric, step)}` };
 }
 

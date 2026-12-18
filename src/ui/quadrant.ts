@@ -4,7 +4,6 @@ import {
   QUADRANT_LAYOUT,
   gatesFromThresholds,
   guideLines,
-  labelPlacement,
   markerGeometry,
   plotMarkers,
   plotX,
@@ -126,7 +125,6 @@ export function renderQuadrant(rubric: Rubric, items: readonly QuadrantInput[]):
     attrs: { x: String(layout.left - 8), y: String(plotY(value, layout) + 4) },
   })),
   ...markers.map((marker) => {
-    const place = labelPlacement(marker.cx, marker.cy, layout.markerRadius, layout);
     const shapeClass = `marker-shape marker-${marker.recommendation.toLowerCase()} cue-${marker.riskBand}`;
     const children: SVGElement[] = [
       shapeElement(markerGeometry(marker.shape, marker.cx, marker.cy, layout.markerRadius), shapeClass),
@@ -138,9 +136,19 @@ export function renderQuadrant(rubric: Rubric, items: readonly QuadrantInput[]):
       ));
     }
     children.push(svg('text', {
-      className: `marker-label is-${place.anchor}`,
+      className: `marker-label is-${marker.labelAnchor}`,
       text: marker.caption,
-      attrs: { x: String(place.x), y: String(place.y) },
+      attrs: { x: String(marker.labelX), y: String(marker.labelY) },
+    }));
+    children.push(svg('circle', {
+      className: 'marker-hit',
+      attrs: {
+        cx: String(marker.cx),
+        cy: String(marker.cy),
+        r: '22',
+        'aria-hidden': 'true',
+        focusable: 'false',
+      },
     }));
     return svg('g', {
       className: 'quadrant-marker',
@@ -163,7 +171,7 @@ export function renderQuadrant(rubric: Rubric, items: readonly QuadrantInput[]):
     attrs: { id: 'quadrant-chart' },
   },
   el('figcaption', { attrs: { id: 'quadrant-caption' }, text: caption }),
-  chart,
+  el('div', { className: 'quadrant-scroll' }, chart),
   el('ul', { className: 'quadrant-legend' },
     legendItem('Circle: PROCEED', swatch({ shape: 'circle', className: 'marker-shape marker-proceed cue-low', doubled: false }), { 'data-legend': 'proceed' }),
     legendItem('Diamond: PILOT', swatch({ shape: 'diamond', className: 'marker-shape marker-pilot cue-low', doubled: false }), { 'data-legend': 'pilot' }),

@@ -115,7 +115,9 @@ test('shows decision margins for the governing gate and the closest one-step cha
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('data-decision-step', 'proceed-if-thresholds-met');
   await expect(page.locator('#decision-gate')).toContainText('PROCEED cutoffs');
-  await expect(page.locator('#decision-gate')).toContainText('proceed-if-thresholds-met');
+  await expect(page.locator('#decision-gate')).toContainText('decision ladder');
+  await expect(page.locator('#decision-gate')).not.toContainText('proceed-if-thresholds-met');
+  await expect(page.locator('#decision-gate')).not.toContainText('PRECEDENCE_STEPS');
   await expect(page.locator('[data-margin-score="opportunity"]')).toHaveAttribute('data-points', '10');
   await expect(page.locator('[data-margin-score="opportunity"]')).toContainText('10 points above the proceed line of 70.');
   await expect(page.locator('[data-margin-score="readiness"]')).toHaveAttribute('data-points', '30');
