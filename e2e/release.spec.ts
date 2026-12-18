@@ -17,6 +17,9 @@ const businesses = [
   'Tidewrack Inn',
   'Marshpenny Books',
   'Wrenthrush Lawn & Landscape',
+  'Fenwhistle Heating & Air',
+  'Wickhollow Market',
+  'Tradewell Supply Co.',
 ];
 
 async function completePrefilled(page: Page, business: string): Promise<void> {

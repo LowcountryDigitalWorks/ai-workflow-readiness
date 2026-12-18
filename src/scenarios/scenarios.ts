@@ -292,6 +292,66 @@ export const scenarios: readonly Scenario[] = [
       information: ['ordinary', 'contact'],
     },
   },
+  {
+    id: 'fenwhistle-dispatch',
+    title: 'Service call dispatch',
+    business: 'Fenwhistle Heating & Air',
+    family: 'Trades dispatch / intake',
+    workType: 'Intake & triage',
+    summary:
+      'Dispatch staff at this fictional heating and air shop sort incoming service calls and web requests into routine maintenance, repair, and quote requests. The calls arrive many times a day in very different shapes. Some notes exist, a person checks every sorted request, and the sorted list stays inside the shop. Sorting a request does not decide any gas, electrical, or shutoff step.',
+    answers: {
+      frequency: 'many-per-day',
+      repetition: 'mixed',
+      documentation: 'some-notes',
+      'input-stability': 'varies',
+      'staff-grip': 'gaps',
+      review: 'every-item',
+      impact: 'might-be-seen',
+      destination: 'internal',
+      information: ['ordinary', 'contact'],
+    },
+  },
+  {
+    id: 'wickhollow-market',
+    title: 'Supplier reorder lists',
+    business: 'Wickhollow Market',
+    family: 'Retail inventory reordering',
+    workType: 'Money & bookkeeping',
+    summary:
+      "The owner of this fictional neighborhood market drafts supplier reorder lists from shelf counts several times a week. The steps are mostly the same each time, and some notes exist. A person reviews a sample of the lists, and purchase orders go to suppliers only after the owner approves them. A wrong quantity could change what the market spends. The lists mention invoices and payment status, not a decision about a person's credit.",
+    answers: {
+      frequency: 'several-per-week',
+      repetition: 'mostly-same',
+      documentation: 'some-notes',
+      'input-stability': 'mostly-similar',
+      'staff-grip': 'gaps',
+      review: 'sample',
+      impact: 'outcome-could-change',
+      destination: 'after-approval',
+      information: ['ordinary', 'invoices'],
+    },
+  },
+  {
+    id: 'tradewell-supply',
+    title: 'Trade account credit replies',
+    business: 'Tradewell Supply Co.',
+    family: 'Wholesale / B2B credit requests',
+    workType: 'Money & bookkeeping',
+    summary:
+      'The office at this fictional wholesale supplier drafts replies to trade customers who ask for a higher credit limit or a payment plan. The routine is written down, the fields are the same each time, and a person reviews every draft before it goes out after approval. The drafts recommend whether to approve credit or a payment plan for a customer, which is a financial decision about a person, so the rubric returns HOLD even though opportunity and readiness are high and risk is under the hold line.',
+    answers: {
+      frequency: 'many-per-day',
+      repetition: 'mostly-same',
+      documentation: 'used-sop',
+      'input-stability': 'same-fields',
+      'staff-grip': 'follow',
+      review: 'every-item',
+      impact: 'might-be-seen',
+      destination: 'after-approval',
+      information: ['ordinary', 'invoices', 'financial-decisions-about-people'],
+    },
+  },
 ];
 
 export function scenarioById(id: string): Scenario | undefined {
@@ -343,6 +403,18 @@ export const COMPARE_PRESETS: readonly ComparePreset[] = [
     label: 'Small differences in practice',
     leftId: 'tidewrack-inn',
     rightId: 'quillbark-outfitters',
+  },
+  {
+    id: 'near-risk-line',
+    label: 'Just under the risk hold line vs over it',
+    leftId: 'wickhollow-market',
+    rightId: 'wrenthrush-landscape',
+  },
+  {
+    id: 'flag-beats-high-scores',
+    label: 'High scores, still HOLD (a credit decision about a customer)',
+    leftId: 'tradewell-supply',
+    rightId: 'bramblewick-general',
   },
 ];
 

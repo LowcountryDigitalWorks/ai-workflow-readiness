@@ -9,7 +9,9 @@ import { summaryLines, traceAmount } from '../plan/summary';
 import type { Rubric, RubricCriterion, ScoreName } from '../rubric/types';
 import { SCORE_NAMES } from '../rubric/types';
 import { compareLessonCaption } from '../plan/lesson';
+import { compareBrief, type CompareBrief, type CompareBriefSide } from '../plan/compare-brief';
 import { explorerCatalog } from '../plan/explorer';
+import { SUMMARY_DISCLAIMER } from '../plan/summary';
 import {
   COMPARE_PRESETS,
   comparePresetFor,
@@ -1244,9 +1246,113 @@ export function renderCompare(main: HTMLElement, rubric: Rubric, scenarios: read
     );
   }
   screen.append(el('div', { className: 'nav' },
+    el('button', {
+      className: 'secondary',
+      text: 'Print comparison brief',
+      attrs: { type: 'button', id: 'print-compare', 'data-action': 'print' },
+    }),
     actionButton('Download Markdown', 'download-md'),
     actionButton('Download JSON', 'download-json'),
     actionButton('Choose another workflow', 'restart', false),
   ));
+  if (left && right) {
+    const preset = comparePresetFor(state.leftId, state.rightId);
+    let lesson: string | null = null;
+    if (preset) {
+      const catalog = explorerCatalog(rubric);
+      const leftStep = catalog.steps.find((step) => step.step === evaluate(rubric, left.answers).decision.step);
+      const rightStep = catalog.steps.find((step) => step.step === evaluate(rubric, right.answers).decision.step);
+      if (leftStep && rightStep) {
+        lesson = compareLessonCaption(
+          { business: left.business, step: leftStep },
+          { business: right.business, step: rightStep },
+        );
+      }
+    }
+    main.append(renderComparePrintSheet(compareBrief(rubric, left, right, lesson)), screen);
+    return;
+  }
   main.append(screen);
+}
+
+function holdBlockerText(blockers: readonly string[]): string {
+  return blockers.length === 0 ? 'HOLD blockers: none' : `HOLD blockers: ${blockers.join('; ')}`;
+}
+
+function compareBriefSide(side: CompareBriefSide): HTMLElement {
+  return el('section', {
+    className: 'compare-brief-side',
+    attrs: { 'data-brief-side': side.role.toLowerCase() },
+  },
+  el('p', { className: 'print-kicker', text: side.role }),
+  el('h2', { text: side.business }),
+  el('p', { text: side.title }),
+  el('p', {
+    className: `rec rec-${side.recommendation.toLowerCase()}`,
+    text: side.recommendation,
+  }),
+  el('p', { text: side.decisionWhy }),
+  el('ul', { className: 'compare-brief-scores' }, ...side.scores.map((score) => el('li', {
+    text: `${score.title} ${score.value} / 100 · Band: ${score.band}`,
+  }))),
+  el('p', { text: holdBlockerText(side.holdBlockers) }),
+  );
+}
+
+function renderComparePrintSheet(brief: CompareBrief): HTMLElement {
+  const changed = el('section', {},
+    el('h2', { text: 'What changed' }),
+    ...brief.scores.map((score) => {
+      const title = score.score.charAt(0).toUpperCase() + score.score.slice(1);
+      const named = brief.left.scores.find((item) => item.score === score.score)?.title ?? title;
+      return el('p', {
+        text: `${named}: ${score.baseline} to ${score.current} (${formatChange(score.delta)})`,
+      });
+    }),
+    el('p', { text: `Recommendation: ${brief.recommendationShift}` }),
+  );
+  if (brief.identical) {
+    changed.append(el('p', {
+      text: 'Both sides use the same selections, so every score and the recommendation match.',
+    }));
+  } else if (brief.lesson) {
+    changed.append(el('p', { text: brief.lesson }));
+  }
+  const table = el('table', { className: 'compare-brief-table' },
+    el('thead', {},
+      el('tr', {},
+        el('th', { text: 'Question' }),
+        el('th', { text: 'Baseline' }),
+        el('th', { text: 'Comparison' }),
+      ),
+    ),
+    el('tbody', {}, ...brief.rows.map((row) => el('tr', {
+      attrs: { 'data-differs': row.differs ? 'true' : 'false' },
+    },
+    el('td', { text: row.differs ? `${row.prompt} (differs)` : row.prompt }),
+    el('td', { text: row.baseline }),
+    el('td', { text: row.comparison }),
+    ))),
+  );
+  return el('article', {
+    className: 'print-sheet print-compare',
+    attrs: { id: 'print-compare-sheet', 'aria-labelledby': 'print-compare-title' },
+  },
+  el('header', { className: 'print-header' },
+    el('p', { className: 'print-kicker', text: 'Educational demo' }),
+    el('h1', { text: 'AI Workflow Readiness', attrs: { id: 'print-compare-title' } }),
+    el('h2', { text: `Comparison brief: ${brief.left.business} vs ${brief.right.business}` }),
+    el('p', { text: localDateStamp(), attrs: { id: 'print-compare-date' } }),
+  ),
+  el('div', { className: 'compare-brief-grid' },
+    compareBriefSide(brief.left),
+    compareBriefSide(brief.right),
+  ),
+  changed,
+  el('section', {},
+    el('h2', { text: 'Selections side by side' }),
+    table,
+  ),
+  el('p', { text: brief.disclaimer || SUMMARY_DISCLAIMER, attrs: { id: 'print-compare-disclaimer' } }),
+  );
 }

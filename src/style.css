@@ -1183,7 +1183,7 @@ button[aria-pressed="true"] {
     color: #111;
     font-size: 10.5pt;
   }
-  .site-header, .site-footer, .screen-results, .skip, .nav, .no-print, .text-button, progress, .notice {
+  .site-header, .site-footer, .screen-results, .screen-compare, .skip, .nav, .no-print, .text-button, progress, .notice {
     display: none !important;
   }
   main.has-sticky-nav { padding-bottom: 0; }
@@ -1264,4 +1264,65 @@ button[aria-pressed="true"] {
   .guide-line, .axis-line, .scale-axis, .scale-tick { stroke: #111; }
   .marker-label, .axis-label, .tick-label, .scale-value { fill: #111; }
   .marker-label { stroke: #fff; }
+  .screen-compare { display: none !important; }
+  #print-compare-sheet {
+    color: #111;
+    background: #fff;
+    font-size: 8.5pt;
+  }
+  #print-compare-sheet,
+  #print-compare-sheet * {
+    color: #111;
+    background: #fff;
+  }
+  #print-compare-sheet .print-header {
+    border-bottom: 1.5pt solid #111;
+    margin: 0 0 4pt;
+    padding-bottom: 3pt;
+  }
+  #print-compare-sheet section { break-inside: auto; }
+  #print-compare-sheet h1 { font-size: 13pt; margin: 0 0 1pt; }
+  #print-compare-sheet h2 { font-size: 9.5pt; margin: 3pt 0 1pt; }
+  #print-compare-sheet p,
+  #print-compare-sheet li { margin: 0 0 1pt; max-width: none; line-height: 1.2; }
+  #print-compare-sheet .compare-brief-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6pt;
+    margin: 0 0 4pt;
+  }
+  #print-compare-sheet .compare-brief-side {
+    border: 1pt solid #111;
+    padding: 3pt 4pt;
+    break-inside: avoid;
+  }
+  #print-compare-sheet .rec {
+    color: #111 !important;
+    background: #fff !important;
+    border: 1.5pt solid #111;
+    font-size: 11pt;
+    padding: 1pt 4pt;
+    margin: 0 0 2pt;
+  }
+  #print-compare-sheet .compare-brief-scores {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 2pt;
+  }
+  #print-compare-sheet .compare-brief-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0 0 4pt;
+    font-size: 7pt;
+  }
+  #print-compare-sheet .compare-brief-table th,
+  #print-compare-sheet .compare-brief-table td {
+    border: 0.5pt solid #111;
+    padding: 1pt 2pt;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    line-height: 1.15;
+  }
+  #print-compare-disclaimer { margin-top: 4pt; }
 }

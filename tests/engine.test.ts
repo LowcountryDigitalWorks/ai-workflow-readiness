@@ -153,6 +153,36 @@ const expected: Record<
     step: 'risk-at-or-above-hold-threshold',
     bands: { opportunity: 'high', readiness: 'high', risk: 'high' },
   },
+  // 34+16+4=54; readiness 40+12+10+16=78; risk 4+(8*2)+4+3+5=32
+  'fenwhistle-dispatch': {
+    opportunity: 54,
+    readiness: 78,
+    risk: 32,
+    readinessRaw: 78,
+    recommendation: 'PILOT',
+    step: 'pilot-if-thresholds-met',
+    bands: { opportunity: 'moderate', readiness: 'high', risk: 'low' },
+  },
+  // 22+28+12=62; readiness 40+12+6+10+6=74; risk 14+(14*2)+10+3+8=63
+  'wickhollow-market': {
+    opportunity: 62,
+    readiness: 74,
+    risk: 63,
+    readinessRaw: 74,
+    recommendation: 'PILOT',
+    step: 'pilot-if-thresholds-met',
+    bands: { opportunity: 'moderate', readiness: 'high', risk: 'moderate' },
+  },
+  // 34+28+18=80; readiness 110; risk 4+(8*2)+10+3+8+22=63, HOLD on the credit flag
+  'tradewell-supply': {
+    opportunity: 80,
+    readiness: 100,
+    risk: 63,
+    readinessRaw: 110,
+    recommendation: 'HOLD',
+    step: 'sensitive-or-high-impact-flag',
+    bands: { opportunity: 'high', readiness: 'high', risk: 'moderate' },
+  },
 };
 
 function sum(result: Evaluation, score: ScoreName): number {
@@ -169,7 +199,7 @@ function scenario(id: string): Answers {
 
 describe('scenarios', () => {
   it('covers the workflow families and includes a HOLD example', () => {
-    expect(scenarios).toHaveLength(13);
+    expect(scenarios).toHaveLength(16);
     expect(scenarios.map((item) => item.family)).toEqual([
       'Appointment reminders and scheduling',
       'Inbound inquiry triage',
@@ -184,6 +214,9 @@ describe('scenarios', () => {
       'Guest-facing hospitality',
       'Bookkeeping / Accounting',
       'Post-job review requests',
+      'Trades dispatch / intake',
+      'Retail inventory reordering',
+      'Wholesale / B2B credit requests',
     ]);
     const results = scenarios.map((item) => evaluate(rubric, item.answers));
     expect(results.some((result) => result.recommendation === 'HOLD')).toBe(true);
@@ -223,6 +256,19 @@ describe('scenarios', () => {
     expect(wrenthrush.holdFlags).toEqual([]);
     expect(wrenthrush.risk.score).toBeGreaterThanOrEqual(rubric.thresholds.riskHold);
     expect(wrenthrush.decision.step).toBe('risk-at-or-above-hold-threshold');
+    const fenwhistle = evaluate(rubric, scenario('fenwhistle-dispatch'));
+    expect(fenwhistle.holdFlags).toEqual([]);
+    expect(fenwhistle.recommendation).toBe('PILOT');
+    const wickhollow = evaluate(rubric, scenario('wickhollow-market'));
+    expect(wickhollow.holdFlags).toEqual([]);
+    expect(wickhollow.risk.score).toBe(63);
+    expect(wickhollow.risk.score).toBe(rubric.thresholds.riskHold - 2);
+    expect(wickhollow.recommendation).toBe('PILOT');
+    const tradewell = evaluate(rubric, scenario('tradewell-supply'));
+    expect(tradewell.holdFlags).toEqual(['financial-decisions-about-people']);
+    expect(tradewell.risk.score).toBeLessThan(rubric.thresholds.riskHold);
+    expect(tradewell.recommendation).toBe('HOLD');
+    expect(tradewell.decision.step).toBe('sensitive-or-high-impact-flag');
   });
 
   it.each(scenarios.map((item) => item.id))('scores %s from the fixture', (id) => {

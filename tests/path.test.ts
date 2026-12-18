@@ -209,6 +209,10 @@ describe('path forward', () => {
     );
     const prepare = pathForward(rubric, answersFor('kettlewhim-pottery'));
     expect(holdStepNote(rubric, prepare.steps[0] ?? { criterionId: 'review', from: [], to: [] })).toBeNull();
+    const tradewell = pathForward(rubric, answersFor('tradewell-supply'));
+    expect(holdStepNote(rubric, tradewell.steps[0] ?? { criterionId: 'information', from: [], to: [] })).toContain(
+      'financial decisions about a person, such as approving credit or a payment plan',
+    );
   });
 
   it('drops non-iterable answers instead of throwing', () => {

@@ -81,9 +81,9 @@ async function installPrivacyProbe(page: Page): Promise<void> {
   });
 }
 
-test('lists thirteen fictional workflows', async ({ page }) => {
+test('lists sixteen fictional workflows', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.scenario')).toHaveCount(13);
+  await expect(page.locator('.scenario')).toHaveCount(16);
   await expect(page.getByRole('button', { name: 'Bramblewick General' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pebblewick Scoop' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hearthline Hardware' })).toBeVisible();
@@ -92,6 +92,9 @@ test('lists thirteen fictional workflows', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Tidewrack Inn' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Marshpenny Books' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Wrenthrush Lawn & Landscape' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fenwhistle Heating & Air' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Wickhollow Market' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tradewell Supply Co.' })).toBeVisible();
   await expectNoSeriousAxe(page);
 });
 
