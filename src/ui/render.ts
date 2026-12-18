@@ -26,7 +26,7 @@ import {
 import { el } from './dom';
 import { queueButton } from './portfolio';
 import { thresholdScale } from './threshold';
-import { changedCriterionIds, type AnswerMap, type CompareState, type QuestionState, type QueueState, type ResultState, type WhatIfState, type WorkflowSource } from './state';
+import { changedCriterionIds, type AnswerMap, type CompareSideSnapshot, type CompareState, type QuestionState, type QueueState, type ResultState, type WhatIfState, type WorkflowSource } from './state';
 
 const TRACE_LABEL: Record<TraceEntry['kind'], string> = {
   baseline: 'Starting point',
@@ -413,7 +413,12 @@ function choiceControls(criterion: RubricCriterion, answers: AnswerMap): HTMLEle
   });
 }
 
-function holdJumps(rubric: Rubric, evaluation: Evaluation, scenarioId: string | null): HTMLElement | null {
+function holdJumps(
+  rubric: Rubric,
+  evaluation: Evaluation,
+  scenarioId: string | null,
+  compareSide?: 'baseline' | 'comparison',
+): HTMLElement | null {
   if (evaluation.recommendation !== 'HOLD') return null;
   const ids = holdQuestionIds(evaluation);
   if (ids.length === 0) return null;
@@ -426,6 +431,7 @@ function holdJumps(rubric: Rubric, evaluation: Evaluation, scenarioId: string | 
       'aria-label': `Open the question that forced HOLD: ${prompt}`,
     };
     if (scenarioId) attrs['data-scenario-id'] = scenarioId;
+    if (compareSide) attrs['data-compare-side'] = compareSide;
     return el('button', { className: 'secondary', text: prompt, attrs });
   });
   return el('div', { className: 'hold-jumps' },
@@ -434,7 +440,12 @@ function holdJumps(rubric: Rubric, evaluation: Evaluation, scenarioId: string | 
   );
 }
 
-function openQuestionButton(rubric: Rubric, entry: TraceEntry, scenarioId: string | null): HTMLButtonElement | null {
+function openQuestionButton(
+  rubric: Rubric,
+  entry: TraceEntry,
+  scenarioId: string | null,
+  compareSide?: 'baseline' | 'comparison',
+): HTMLButtonElement | null {
   if (!entry.criterionId) return null;
   const criterion = rubric.criteria.find((item) => item.id === entry.criterionId);
   const prompt = criterion?.prompt ?? entry.criterionId;
@@ -448,6 +459,7 @@ function openQuestionButton(rubric: Rubric, entry: TraceEntry, scenarioId: strin
     'aria-label': `Open this question: ${prompt}. ${which}. ${score} ${entry.contribution}`,
   };
   if (scenarioId) attrs['data-scenario-id'] = scenarioId;
+  if (compareSide) attrs['data-compare-side'] = compareSide;
   return el('button', {
     className: 'text-button',
     text: 'Open this question',
@@ -478,9 +490,14 @@ function traceItem(rubric: Rubric, entry: TraceEntry, scenarioId: string | null,
   return item;
 }
 
-function decisionJumps(rubric: Rubric, evaluation: Evaluation, scenarioId: string | null): HTMLElement[] {
+function decisionJumps(
+  rubric: Rubric,
+  evaluation: Evaluation,
+  scenarioId: string | null,
+  compareSide?: 'baseline' | 'comparison',
+): HTMLElement[] {
   if (evaluation.recommendation !== 'HOLD') return [];
-  const block = holdJumps(rubric, evaluation, scenarioId);
+  const block = holdJumps(rubric, evaluation, scenarioId, compareSide);
   return block ? [block] : [];
 }
 
@@ -1005,6 +1022,7 @@ function renderDiff(
   changes: TraceChange[],
   scenarioFor: (change: TraceChange) => string | null,
   hold: { ids: readonly string[]; scenarioId: string | null },
+  compareSideFor?: (change: TraceChange) => 'baseline' | 'comparison',
 ): HTMLElement {
   const section = el('section', { className: 'trace', attrs: { 'aria-labelledby': 'diff-title' } },
     el('h2', { text: 'Rule differences', attrs: { id: 'diff-title' } }),
@@ -1035,7 +1053,7 @@ function renderDiff(
           el('span', { text: entry ? `${traceAmount(rubric, entry)}${entry.why}` : change.ruleId }),
         );
         if (entry) {
-          const button = openQuestionButton(rubric, entry, scenarioFor(change));
+          const button = openQuestionButton(rubric, entry, scenarioFor(change), compareSideFor?.(change));
           if (button) item.append(button);
           if (entry.kind === 'decision' && change.status !== 'removed') {
             for (const id of hold.ids) {
@@ -1047,6 +1065,7 @@ function renderDiff(
                 'aria-label': `Open this question: ${prompt}`,
               };
               if (hold.scenarioId) attrs['data-scenario-id'] = hold.scenarioId;
+              if (compareSideFor) attrs['data-compare-side'] = 'comparison';
               item.append(el('button', { className: 'text-button', text: 'Open this question', attrs }));
             }
           }
@@ -1141,15 +1160,50 @@ export function renderWhatIf(main: HTMLElement, rubric: Rubric, state: WhatIfSta
   );
 }
 
-function scenarioSelect(id: string, action: string, selected: string, scenarios: readonly Scenario[]): HTMLSelectElement {
+export interface ComparePickerItem {
+  id: string;
+  label: string;
+}
+
+function scenarioSelect(
+  id: string,
+  action: string,
+  selected: string,
+  scenarios: readonly Scenario[],
+  queued: readonly ComparePickerItem[],
+): HTMLSelectElement {
   const select = el('select', {
     attrs: { id, 'data-action': action },
-  }, ...scenarios.map((scenario) => el('option', {
+  },
+  ...scenarios.map((scenario) => el('option', {
     text: `${scenario.business} — ${scenario.title}`,
     attrs: { value: scenario.id },
-  })));
+  })),
+  ...queued.map((item) => el('option', {
+    text: item.label,
+    attrs: { value: item.id },
+  })),
+  );
   select.value = selected;
   return select;
+}
+
+export function snapshotFromScenario(scenario: Scenario): CompareSideSnapshot {
+  return {
+    id: scenario.id,
+    business: scenario.business,
+    title: scenario.title,
+    scenarioId: scenario.id,
+    answers: copyAnswers(scenario.answers),
+  };
+}
+
+function copyAnswers(answers: Scenario['answers'] | AnswerMap): AnswerMap {
+  const next: AnswerMap = {};
+  for (const [key, value] of Object.entries(answers)) {
+    next[key] = typeof value === 'string' ? value : [...value];
+  }
+  return next;
 }
 
 function sideScoreList(rubric: Rubric, result: Evaluation): HTMLElement {
@@ -1164,28 +1218,34 @@ function sideScoreList(rubric: Rubric, result: Evaluation): HTMLElement {
   }));
 }
 
-export function renderCompare(main: HTMLElement, rubric: Rubric, scenarios: readonly Scenario[], state: CompareState): void {
-  const left = scenarioById(state.leftId);
-  const right = scenarioById(state.rightId);
+export function renderCompare(
+  main: HTMLElement,
+  rubric: Rubric,
+  scenarios: readonly Scenario[],
+  state: CompareState,
+  queued: readonly ComparePickerItem[] = [],
+): void {
+  const left = resolveCompareSide(state, 'left', scenarios);
+  const right = resolveCompareSide(state, 'right', scenarios);
   const picker = el('div', { className: 'compare-pickers' },
     el('label', { className: 'select-field' },
       el('span', { text: 'Baseline scenario' }),
-      scenarioSelect('compare-left', 'compare-left', state.leftId, scenarios),
+      scenarioSelect('compare-left', 'compare-left', state.leftId, scenarios, queued),
     ),
     el('label', { className: 'select-field' },
       el('span', { text: 'Comparison scenario' }),
-      scenarioSelect('compare-right', 'compare-right', state.rightId, scenarios),
+      scenarioSelect('compare-right', 'compare-right', state.rightId, scenarios, queued),
     ),
   );
   const screen = el('div', { className: 'screen-compare' },
     el('h2', { text: 'Compare two scenarios', attrs: { id: 'compare-title', tabindex: '-1' } }),
     el('p', {
-      text: 'Two fictional examples, side by side. Change is the comparison minus the baseline. Opportunity, readiness, and risk stay on their own rows and are not added together.',
+      text: 'Two workflows, side by side. Change is the comparison minus the baseline. Opportunity, readiness, and risk stay on their own rows and are not added together.',
     }),
     picker,
   );
   if (!left || !right) {
-    screen.append(el('p', { text: 'Choose a fictional scenario on each side.' }));
+    screen.append(el('p', { text: 'Choose a workflow on each side.' }));
   } else {
     const baseline = evaluate(rubric, left.answers);
     const current = evaluate(rubric, right.answers);
@@ -1220,7 +1280,7 @@ export function renderCompare(main: HTMLElement, rubric: Rubric, scenarios: read
           }),
           sideScoreList(rubric, baseline),
           el('p', { text: baseline.decision.why }),
-          ...decisionJumps(rubric, baseline, left.id),
+          ...decisionJumps(rubric, baseline, left.scenarioId, 'baseline'),
         ),
         el('section', { className: 'side', attrs: { 'data-side': 'comparison', 'aria-labelledby': 'side-comparison-title' } },
           el('p', { className: 'eyebrow', text: 'Comparison' }),
@@ -1233,19 +1293,19 @@ export function renderCompare(main: HTMLElement, rubric: Rubric, scenarios: read
           }),
           sideScoreList(rubric, current),
           el('p', { text: current.decision.why }),
-          ...decisionJumps(rubric, current, right.id),
+          ...decisionJumps(rubric, current, right.scenarioId, 'comparison'),
         ),
       ),
       renderDelta(rubric, comparison),
       renderDiff(rubric, comparison.traceChanges, (change) => (
-        change.status === 'removed' ? left.id : right.id
+        change.status === 'removed' ? left.scenarioId : right.scenarioId
       ), {
         ids: holdQuestionIds(current),
-        scenarioId: right.id,
-      }),
+        scenarioId: right.scenarioId,
+      }, (change) => (change.status === 'removed' ? 'baseline' : 'comparison')),
     );
   }
-  screen.append(el('div', { className: 'nav' },
+  const nav = el('div', { className: 'nav' },
     el('button', {
       className: 'secondary',
       text: 'Print comparison brief',
@@ -1253,8 +1313,16 @@ export function renderCompare(main: HTMLElement, rubric: Rubric, scenarios: read
     }),
     actionButton('Download Markdown', 'download-md'),
     actionButton('Download JSON', 'download-json'),
-    actionButton('Choose another workflow', 'restart', false),
-  ));
+  );
+  if (state.fromPortfolio) {
+    nav.append(el('button', {
+      className: 'secondary',
+      text: 'Back to portfolio',
+      attrs: { type: 'button', id: 'back-to-portfolio', 'data-action': 'open-portfolio' },
+    }));
+  }
+  nav.append(actionButton('Choose another workflow', 'restart', false));
+  screen.append(nav);
   if (left && right) {
     const preset = comparePresetFor(state.leftId, state.rightId);
     let lesson: string | null = null;
@@ -1273,6 +1341,27 @@ export function renderCompare(main: HTMLElement, rubric: Rubric, scenarios: read
     return;
   }
   main.append(screen);
+}
+
+function resolveCompareSide(
+  state: CompareState,
+  which: 'left' | 'right',
+  scenarios: readonly Scenario[],
+): CompareSideSnapshot | null {
+  const id = which === 'left' ? state.leftId : state.rightId;
+  const snapshot = which === 'left' ? state.pair?.left : state.pair?.right;
+  if (snapshot && snapshot.id === id) return snapshot;
+  const scenario = scenarios.find((item) => item.id === id) ?? scenarioById(id);
+  return scenario ? snapshotFromScenario(scenario) : snapshot ?? null;
+}
+
+function differsCell(prompt: string, differs: boolean): HTMLElement {
+  if (!differs) return el('td', { text: prompt });
+  return el('td', {},
+    prompt,
+    ' ',
+    el('span', { className: 'compare-differs', text: '(differs)' }),
+  );
 }
 
 function holdBlockerText(blockers: readonly string[]): string {
@@ -1329,7 +1418,7 @@ function renderComparePrintSheet(brief: CompareBrief): HTMLElement {
     el('tbody', {}, ...brief.rows.map((row) => el('tr', {
       attrs: { 'data-differs': row.differs ? 'true' : 'false' },
     },
-    el('td', { text: row.differs ? `${row.prompt} (differs)` : row.prompt }),
+    differsCell(row.prompt, row.differs),
     el('td', { text: row.baseline }),
     el('td', { text: row.comparison }),
     ))),

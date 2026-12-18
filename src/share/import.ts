@@ -20,19 +20,27 @@ export interface ImportRead {
 const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**
+ * Parses a selections or portfolio JSON file.
+ * Text longer than the byte cap is refused before it is parsed.
+ * Keys named `__proto__`, `constructor`, and `prototype` are dropped.
+ */
+export function parseImportJson(text: string): unknown {
+  if (typeof text !== 'string' || text.length === 0 || text.length > MAX_IMPORT_BYTES) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(text, revive);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Reads a summary JSON document and keeps only rubric question and option ids.
  * Extra fields are ignored. The notice never includes text from the file.
  */
 export function importSelections(rubric: Rubric, text: string): ImportRead {
-  if (typeof text !== 'string' || text.length === 0 || text.length > MAX_IMPORT_BYTES) {
-    return rejected();
-  }
-  let value: unknown;
-  try {
-    value = JSON.parse(text, revive);
-  } catch {
-    return rejected();
-  }
+  const value = parseImportJson(text);
   if (!isRecord(value)) return rejected();
   const selections = value.selections;
   if (!Array.isArray(selections) || selections.length === 0) return rejected();
@@ -105,11 +113,11 @@ function revive(key: string, value: unknown): unknown {
   return clean;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function idsFromLine(criterion: RubricCriterion, line: Record<string, unknown>): string[] | null {
+export function idsFromLine(criterion: RubricCriterion, line: Record<string, unknown>): string[] | null {
   if (Object.hasOwn(line, 'optionIds')) return stringList(line.optionIds);
   if (Object.hasOwn(line, 'labels')) {
     const labels = stringList(line.labels);
@@ -129,7 +137,7 @@ function stringList(value: unknown): string[] | null {
   return ids;
 }
 
-function resolveOptions(criterion: RubricCriterion, rawIds: readonly string[]): { ids: string[]; skipped: boolean } {
+export function resolveOptions(criterion: RubricCriterion, rawIds: readonly string[]): { ids: string[]; skipped: boolean } {
   if (rawIds.length === 0) return { ids: [], skipped: false };
   if (new Set(rawIds).size !== rawIds.length) return { ids: [], skipped: true };
   const known = criterion.options.map((option) => option.id).filter((id) => rawIds.includes(id));

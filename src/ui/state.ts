@@ -34,10 +34,24 @@ export interface WhatIfState {
   criterionId: string;
 }
 
+export interface CompareSideSnapshot {
+  id: string;
+  business: string;
+  title: string;
+  scenarioId: string | null;
+  source?: WorkflowSource;
+  answers: AnswerMap;
+}
+
 export interface CompareState {
   screen: 'compare';
   leftId: string;
   rightId: string;
+  pair?: {
+    left: CompareSideSnapshot;
+    right: CompareSideSnapshot;
+  };
+  fromPortfolio?: boolean;
 }
 
 export interface PortfolioState {

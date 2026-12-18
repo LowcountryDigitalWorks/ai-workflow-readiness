@@ -2,7 +2,7 @@
 
 import type { PortfolioDocument, PortfolioWorkflow } from './portfolio';
 
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const FORMULA_PREFIX = /^[\s\u00A0]*[=+\-@]|^[\t\r\n]/;
 
 /** RFC 4180 quoting, plus a spreadsheet formula-injection guard on string cells. */
 export function csvCell(value: string | number): string {

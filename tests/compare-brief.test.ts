@@ -109,4 +109,38 @@ describe('compare brief', () => {
     const source = readFileSync(new URL('../src/plan/compare-brief.ts', import.meta.url), 'utf8');
     expect(source).not.toMatch(/\bdocument\b|\bwindow\b|localStorage|innerHTML/);
   });
+
+  it('compares a custom queued workflow with a fictional scenario from snapshot answers', () => {
+    const salon = scenario('plimwort-salon');
+    const customAnswers = { ...salon.answers, frequency: 'few-per-month' };
+    const custom = {
+      id: 'pf-1',
+      business: 'Custom workflow #1',
+      title: 'Queued workflow',
+      answers: customAnswers,
+    };
+    const brief = compareBrief(rubric, custom, salon, 'should be ignored');
+    expect(brief.left.business).toBe('Custom workflow #1');
+    expect(brief.left.title).toBe('Queued workflow');
+    expect(brief.right.business).toBe('Plimwort Salon');
+    expect(brief.sameScenario).toBe(false);
+    expect(brief.identical).toBe(false);
+    expect(brief.lesson).toBeNull();
+    expect(brief.rows.find((row) => row.criterionId === 'frequency')?.differs).toBe(true);
+    expect(brief.left.scores.map((score) => score.score)).toEqual(['opportunity', 'readiness', 'risk']);
+    expect(brief.left.recommendation).toBe(evaluate(rubric, customAnswers).recommendation);
+    expect(brief.right.recommendation).toBe('PROCEED');
+    expect(JSON.stringify(brief)).not.toMatch(/overall|blended|composite/i);
+
+    const loaded = {
+      id: 'pf-2',
+      business: 'Buttonlark Homework Club',
+      title: 'Afternoon notes',
+      answers: scenario('buttonlark-homework-club').answers,
+    };
+    const hold = compareBrief(rubric, loaded, salon, null);
+    expect(hold.left.recommendation).toBe('HOLD');
+    expect(hold.left.holdBlockers).toContain('Information about children');
+    expect(hold.recommendationShift).toBe('HOLD to PROCEED');
+  });
 });
