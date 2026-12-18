@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evaluate } from '../engine';
+import { completionCounts, nextUnansweredIndex } from '../plan/progress';
 import { summaryDocument, summaryJson, summaryMarkdown, type SummaryDocument } from '../plan/summary';
 import type { Rubric, RubricCriterion } from '../rubric/types';
 import { scenarioById, type Scenario } from '../scenarios/scenarios';
+import { decodeSelections, encodeSelections } from '../share/hash';
 import { downloadText } from './download';
 import { el } from './dom';
-import { renderCompare, renderQuestions, renderResults, renderStart, renderWhatIf, workflowName } from './render';
+import { renderCompare, renderQuestions, renderResults, renderStart, renderWhatIf, selectionHeading } from './render';
 import {
   copyAnswers,
   hasSelection,
+  sameAnswer,
   syncMulti,
   type AnswerMap,
   type AppState,
@@ -21,6 +24,15 @@ type FocusTarget = 'step' | 'results' | 'question' | null;
 export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Scenario[]): void {
   let state: AppState = { screen: 'start' };
   let pendingSelector: string | null = null;
+  let banner: string | null = null;
+
+  const initial = decodeSelections(rubric, window.location.hash);
+  if (initial.status === 'applied') {
+    state = { screen: 'results', scenarioId: null, source: 'shared', answers: initial.answers };
+    banner = initial.notice;
+  } else if (initial.notice) {
+    banner = initial.notice;
+  }
 
   const render = (focusTarget: FocusTarget): void => {
     const header = el('header', { className: 'site-header' }, el('div', { className: 'wrap' },
@@ -33,6 +45,13 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       }),
     ));
     const main = el('main', { className: 'wrap', attrs: { id: 'content', tabindex: '-1' } });
+    if (banner) {
+      main.append(el('p', {
+        className: 'notice',
+        attrs: { id: 'share-notice', role: 'status' },
+        text: banner,
+      }));
+    }
     if (state.screen === 'start') renderStart(main, rubric, scenarios);
     if (state.screen === 'questions') renderQuestions(main, rubric, state);
     if (state.screen === 'results') renderResults(main, rubric, state);
@@ -71,6 +90,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     if (action === 'scenario') {
       const scenario = scenarioById(button.dataset.scenarioId ?? '');
       if (!scenario) return;
+      banner = null;
       go({
         screen: 'questions',
         scenarioId: scenario.id,
@@ -80,6 +100,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       return;
     }
     if (action === 'blank') {
+      banner = null;
       go({ screen: 'questions', scenarioId: null, answers: {}, step: 0 }, 'step');
       return;
     }
@@ -116,6 +137,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       go({
         screen: 'questions',
         scenarioId: state.scenarioId,
+        source: state.source,
         answers: state.answers,
         step: 0,
       }, 'step');
@@ -127,6 +149,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       go({
         screen: 'what-if',
         scenarioId: state.scenarioId,
+        source: state.source,
         baseline: copyAnswers(state.answers),
         draft: copyAnswers(state.answers),
         criterionId: first.id,
@@ -134,11 +157,21 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       return;
     }
     if (action === 'use-draft' && state.screen === 'what-if') {
-      go({ screen: 'results', scenarioId: state.scenarioId, answers: copyAnswers(state.draft) }, 'results');
+      go({
+        screen: 'results',
+        scenarioId: state.scenarioId,
+        source: state.source,
+        answers: copyAnswers(state.draft),
+      }, 'results');
       return;
     }
     if (action === 'back-baseline' && state.screen === 'what-if') {
-      go({ screen: 'results', scenarioId: state.scenarioId, answers: copyAnswers(state.baseline) }, 'results');
+      go({
+        screen: 'results',
+        scenarioId: state.scenarioId,
+        source: state.source,
+        answers: copyAnswers(state.baseline),
+      }, 'results');
       return;
     }
     if (action === 'restore-all' && state.screen === 'what-if') {
@@ -172,6 +205,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
         go({
           screen: 'what-if',
           scenarioId: state.scenarioId,
+          source: state.source,
           baseline: copyAnswers(state.answers),
           draft: copyAnswers(state.answers),
           criterionId,
@@ -179,7 +213,58 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       }
       return;
     }
+    if (action === 'preview-step' && state.screen === 'results') {
+      const criterionId = button.dataset.criterionId ?? '';
+      const criterion = rubric.criteria.find((item) => item.id === criterionId);
+      const raw = button.dataset.to ?? '';
+      if (!criterion || raw.length === 0) return;
+      const optionIds = raw.split('+');
+      if (criterion.input === 'single' && optionIds.length !== 1) return;
+      if (optionIds.some((id, index) => optionIds.indexOf(id) !== index)) return;
+      const picked = optionIds.map((id) => criterion.options.find((option) => option.id === id));
+      if (picked.some((option) => !option)) return;
+      if (picked.some((option) => option?.unknown) && picked.length > 1) return;
+      const ordered = criterion.options.map((option) => option.id).filter((id) => optionIds.includes(id));
+      const first = ordered[0];
+      if (!first) return;
+      const draft = copyAnswers(state.answers);
+      draft[criterion.id] = criterion.input === 'single' ? first : ordered;
+      go({
+        screen: 'what-if',
+        scenarioId: state.scenarioId,
+        source: state.source,
+        baseline: copyAnswers(state.answers),
+        draft,
+        criterionId: criterion.id,
+      }, 'question');
+      return;
+    }
+    if (action === 'next-unanswered' && state.screen === 'questions') {
+      const index = nextUnansweredIndex(rubric, state.answers, state.step);
+      if (index === null) return;
+      go({ ...state, step: index }, 'step');
+      return;
+    }
+    if (action === 'next-unanswered' && state.screen === 'results') {
+      const index = nextUnansweredIndex(rubric, state.answers, -1);
+      if (index === null) return;
+      go({
+        screen: 'questions',
+        scenarioId: state.scenarioId,
+        source: state.source,
+        answers: state.answers,
+        step: index,
+      }, 'step');
+      return;
+    }
+    if (action === 'copy-link') {
+      const answers = workingAnswers(state);
+      if (!answers) return;
+      copySelectionLink(rubric, answers);
+      return;
+    }
     if (action === 'restart') {
+      banner = null;
       go({ screen: 'start' }, null);
       return;
     }
@@ -236,6 +321,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       applyInput(criterion, target, state.answers);
       const hint = document.getElementById('q-hint');
       if (hint && hasSelection(state.answers, criterion)) hint.textContent = '';
+      refreshCompletion(rubric, state.answers, state.step);
       return;
     }
     if (state.screen === 'what-if') {
@@ -251,6 +337,25 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   window.addEventListener('beforeprint', () => {
     const date = document.getElementById('print-date');
     if (date) date.textContent = localDateStamp();
+  });
+
+  window.addEventListener('hashchange', () => {
+    const parsed = decodeSelections(rubric, window.location.hash);
+    if (parsed.status === 'empty') return;
+    if (parsed.status !== 'applied') {
+      banner = parsed.notice;
+      render(null);
+      return;
+    }
+    const current = workingAnswers(state);
+    if (current && sameMap(rubric, current, parsed.answers)) {
+      banner = parsed.notice ?? banner;
+      render(null);
+      return;
+    }
+    state = { screen: 'results', scenarioId: null, source: 'shared', answers: parsed.answers };
+    banner = parsed.notice;
+    render('results');
   });
 
   render(null);
@@ -292,7 +397,7 @@ function summaryFor(rubric: Rubric, state: AppState): SummaryDocument | null {
   if (state.screen === 'results') {
     return summaryDocument(
       rubric,
-      workflowName(state.scenarioId),
+      selectionHeading(state.scenarioId, state.source),
       state.answers,
       evaluate(rubric, state.answers),
     );
@@ -300,7 +405,7 @@ function summaryFor(rubric: Rubric, state: AppState): SummaryDocument | null {
   if (state.screen === 'what-if') {
     return summaryDocument(
       rubric,
-      workflowName(state.scenarioId),
+      selectionHeading(state.scenarioId, state.source),
       state.draft,
       evaluate(rubric, state.draft),
       {
@@ -321,6 +426,51 @@ function summaryFor(rubric: Rubric, state: AppState): SummaryDocument | null {
     });
   }
   return null;
+}
+
+function workingAnswers(state: AppState): AnswerMap | null {
+  if (state.screen === 'questions' || state.screen === 'results') return state.answers;
+  if (state.screen === 'what-if') return state.draft;
+  return null;
+}
+
+function sameMap(rubric: Rubric, left: AnswerMap, right: AnswerMap): boolean {
+  return rubric.criteria.every((criterion) => sameAnswer(left[criterion.id], right[criterion.id]));
+}
+
+function refreshCompletion(rubric: Rubric, answers: AnswerMap, afterIndex: number): void {
+  const counts = completionCounts(rubric, answers);
+  const label = document.getElementById('completion-count');
+  if (label) {
+    label.textContent = `${counts.answered} answered, ${counts.blank} blank, ${counts.unknown} not sure`;
+  }
+  const jump = document.getElementById('next-unanswered');
+  if (jump instanceof HTMLButtonElement) {
+    jump.disabled = nextUnansweredIndex(rubric, answers, afterIndex) === null;
+  }
+}
+
+function copySelectionLink(rubric: Rubric, answers: AnswerMap): void {
+  const hash = encodeSelections(rubric, answers);
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = hash;
+  history.replaceState(null, '', `#${hash}`);
+  const href = url.toString();
+  const writeStatus = (text: string): void => {
+    const node = document.getElementById('share-status');
+    if (node) node.textContent = text;
+  };
+  const clip = navigator.clipboard;
+  if (!clip || typeof clip.writeText !== 'function') {
+    writeStatus('The selections link is in the address bar.');
+    return;
+  }
+  void clip.writeText(href).then(() => {
+    writeStatus('Selections link copied.');
+  }, () => {
+    writeStatus('The selections link is in the address bar.');
+  });
 }
 
 function localDateStamp(): string {

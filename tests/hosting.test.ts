@@ -22,6 +22,16 @@ function headerValue(source: string, name: string): string {
   return match[1].trim();
 }
 
+describe('relative production base', () => {
+  const config = readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+
+  it('builds asset URLs relative to the page so a subpath host can serve dist', () => {
+    expect(config).toMatch(/base:\s*'\.\/'/);
+    expect(html).not.toMatch(/<base\b/i);
+  });
+});
+
 describe('hosting headers', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const headers = readFileSync(new URL('../hosting/_headers', import.meta.url), 'utf8');

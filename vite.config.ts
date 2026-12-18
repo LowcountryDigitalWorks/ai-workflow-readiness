@@ -37,6 +37,7 @@ function rubricGate(): Plugin {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [rubricGate(), copyHostingHeaders()],
   server: {
     host: '127.0.0.1',

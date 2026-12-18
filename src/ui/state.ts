@@ -11,6 +11,7 @@ export interface StartState {
 export interface QuestionState {
   screen: 'questions';
   scenarioId: string | null;
+  source?: 'shared';
   answers: AnswerMap;
   step: number;
 }
@@ -18,12 +19,14 @@ export interface QuestionState {
 export interface ResultState {
   screen: 'results';
   scenarioId: string | null;
+  source?: 'shared';
   answers: AnswerMap;
 }
 
 export interface WhatIfState {
   screen: 'what-if';
   scenarioId: string | null;
+  source?: 'shared';
   baseline: AnswerMap;
   draft: AnswerMap;
   criterionId: string;
