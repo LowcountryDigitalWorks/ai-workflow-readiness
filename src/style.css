@@ -1311,18 +1311,29 @@ button[aria-pressed="true"] {
   }
   #print-compare-sheet .compare-brief-table {
     width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     margin: 0 0 4pt;
     font-size: 7pt;
   }
+  #print-compare-sheet .compare-brief-table th:nth-child(1),
+  #print-compare-sheet .compare-brief-table td:nth-child(1) { width: 38%; }
+  #print-compare-sheet .compare-brief-table th:nth-child(2),
+  #print-compare-sheet .compare-brief-table td:nth-child(2),
+  #print-compare-sheet .compare-brief-table th:nth-child(3),
+  #print-compare-sheet .compare-brief-table td:nth-child(3) { width: 31%; }
   #print-compare-sheet .compare-brief-table th,
   #print-compare-sheet .compare-brief-table td {
     border: 0.5pt solid #111;
     padding: 1pt 2pt;
     text-align: left;
     vertical-align: top;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     line-height: 1.15;
+  }
+  #print-compare-sheet .compare-differs {
+    font-weight: 700;
+    white-space: nowrap;
   }
   #print-compare-disclaimer { margin-top: 4pt; }
 }

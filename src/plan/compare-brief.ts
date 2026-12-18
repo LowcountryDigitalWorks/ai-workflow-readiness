@@ -4,12 +4,19 @@ import { answersMatch } from '../engine/selections';
 import { compareEvaluations, type ScoreChange } from '../engine/compare';
 import { evaluate } from '../engine/evaluate';
 import { activeHoldBlockers } from '../engine/sequence';
-import type { PrecedenceStep, Recommendation, Rubric } from '../rubric/types';
+import type { Answers, PrecedenceStep, Recommendation, Rubric } from '../rubric/types';
 import { SCORE_NAMES } from '../rubric/types';
-import { comparePresetFor, type Scenario } from '../scenarios/scenarios';
+import { comparePresetFor } from '../scenarios/scenarios';
 import { explorerCatalog } from './explorer';
 import { compareLessonCaption } from './lesson';
 import { selectionLines, SUMMARY_DISCLAIMER, type ScoreLine } from './summary';
+
+export interface CompareSideInput {
+  id: string;
+  business: string;
+  title: string;
+  answers: Answers;
+}
 
 export interface CompareBriefSide {
   role: 'Baseline' | 'Comparison';
@@ -54,14 +61,14 @@ function scoreLines(rubric: Rubric, evaluation: ReturnType<typeof evaluate>): Sc
 
 function side(
   rubric: Rubric,
-  scenario: Scenario,
+  workflow: CompareSideInput,
   role: CompareBriefSide['role'],
   evaluation: ReturnType<typeof evaluate>,
 ): CompareBriefSide {
   return {
     role,
-    business: scenario.business,
-    title: scenario.title,
+    business: workflow.business,
+    title: workflow.title,
     recommendation: evaluation.recommendation,
     decisionWhy: evaluation.decision.why,
     decisionStep: evaluation.decision.step,
@@ -83,7 +90,7 @@ function recommendationShift(baseline: Recommendation, comparison: Recommendatio
   return `${baseline} to ${comparison}`;
 }
 
-function presetLesson(rubric: Rubric, left: Scenario, right: Scenario): string | null {
+function presetLesson(rubric: Rubric, left: CompareSideInput, right: CompareSideInput): string | null {
   if (!comparePresetFor(left.id, right.id)) return null;
   const catalog = explorerCatalog(rubric);
   const leftResult = evaluate(rubric, left.answers);
@@ -103,8 +110,8 @@ function presetLesson(rubric: Rubric, left: Scenario, right: Scenario): string |
  */
 export function compareBrief(
   rubric: Rubric,
-  left: Scenario,
-  right: Scenario,
+  left: CompareSideInput,
+  right: CompareSideInput,
   lesson: string | null,
 ): CompareBrief {
   const baseline = evaluate(rubric, left.answers);

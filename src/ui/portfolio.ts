@@ -29,11 +29,17 @@ export function queueButton(queue: QueueState): HTMLButtonElement {
   return button;
 }
 
+export interface PortfolioComparePick {
+  leftId: string;
+  rightId: string;
+}
+
 export function renderPortfolio(
   main: HTMLElement,
   rubric: Rubric,
   document: PortfolioDocument,
   library: readonly LibraryChoice[],
+  comparePick: PortfolioComparePick,
 ): void {
   const section = el('section', {
     attrs: { id: 'portfolio', 'aria-labelledby': 'portfolio-title' },
@@ -124,6 +130,8 @@ export function renderPortfolio(
     });
   }
   section.append(
+    loadPortfolioControl(),
+    compareQueuedControl(document, comparePick),
     el('h3', { className: 'no-print', text: 'Add a fictional workflow' }),
     el('ul', { className: 'scenario-list no-print', attrs: { id: 'portfolio-library' } }, ...library.map((choice) => {
       const button = el('button', {
@@ -205,6 +213,80 @@ function downloadButton(text: string, action: string): HTMLButtonElement {
     text,
     attrs: { type: 'button', 'data-action': action },
   });
+}
+
+function loadPortfolioControl(): HTMLElement {
+  return el('div', { className: 'share-box no-print', attrs: { id: 'load-portfolio' } },
+    el('h3', { text: 'Load portfolio JSON' }),
+    el('button', {
+      className: 'secondary',
+      text: 'Load portfolio JSON',
+      attrs: { type: 'button', id: 'load-portfolio-json', 'data-action': 'load-portfolio-json' },
+    }),
+    el('input', {
+      attrs: {
+        id: 'load-portfolio-json-file',
+        type: 'file',
+        accept: '.json,application/json',
+        hidden: '',
+        tabindex: '-1',
+      },
+    }),
+    el('p', {
+      className: 'fine',
+      text: 'Reads a portfolio JSON file this page downloaded. The file is read in this tab and is not uploaded.',
+    }),
+  );
+}
+
+function compareQueuedControl(
+  document: PortfolioDocument,
+  comparePick: PortfolioComparePick,
+): HTMLElement {
+  const queued = document.workflows;
+  const leftId = queued.some((row) => row.id === comparePick.leftId) ? comparePick.leftId : queued[0]?.id ?? '';
+  const rightFallback = queued.find((row) => row.id !== leftId)?.id ?? queued[0]?.id ?? '';
+  const rightId = queued.some((row) => row.id === comparePick.rightId) ? comparePick.rightId : rightFallback;
+  const left = queuedSelect('portfolio-compare-left', 'portfolio-compare-left', leftId, queued);
+  const right = queuedSelect('portfolio-compare-right', 'portfolio-compare-right', rightId, queued);
+  const button = el('button', {
+    className: 'secondary',
+    text: 'Compare these two',
+    attrs: { type: 'button', id: 'compare-queued', 'data-action': 'compare-queued' },
+  });
+  if (queued.length < 2 || leftId === rightId || leftId.length === 0) button.disabled = true;
+  if (queued.length < 2) {
+    left.disabled = true;
+    right.disabled = true;
+  }
+  return el('div', { className: 'share-box no-print', attrs: { id: 'compare-queued-block' } },
+    el('h3', { text: 'Compare two queued workflows' }),
+    el('label', { className: 'select-field' },
+      el('span', { text: 'First queued workflow' }),
+      left,
+    ),
+    el('label', { className: 'select-field' },
+      el('span', { text: 'Second queued workflow' }),
+      right,
+    ),
+    button,
+  );
+}
+
+function queuedSelect(
+  id: string,
+  action: string,
+  selected: string,
+  queued: PortfolioDocument['workflows'],
+): HTMLSelectElement {
+  const select = el('select', {
+    attrs: { id, 'data-action': action },
+  }, ...queued.map((row) => el('option', {
+    text: row.label,
+    attrs: { value: row.id },
+  })));
+  if (selected) select.value = selected;
+  return select;
 }
 
 function addLabel(choice: LibraryChoice): string {

@@ -25,13 +25,14 @@ import {
 } from '../scenarios/scenarios';
 import { decodeSelections, encodeSelections } from '../share/hash';
 import { IMPORT_NOTICES, importSelections, MAX_IMPORT_BYTES } from '../share/import';
+import { importPortfolio, PORTFOLIO_IMPORT_NOTICES, type PortfolioImportRead } from '../share/portfolio-import';
 import { copyText } from './copy-text';
 import { downloadText } from './download';
 import { el } from './dom';
 import { renderExplorer } from './explorer';
 import { focusSelector, viewHeadingId } from './focus';
 import { renderPortfolio } from './portfolio';
-import { renderCompare, renderQuestions, renderResults, renderStart, renderWhatIf, selectionHeading } from './render';
+import { renderCompare, renderQuestions, renderResults, renderStart, renderWhatIf, selectionHeading, snapshotFromScenario } from './render';
 import {
   copyAnswers,
   hasSelection,
@@ -39,6 +40,7 @@ import {
   syncMulti,
   type AnswerMap,
   type AppState,
+  type CompareSideSnapshot,
   type CompareState,
   type QueueState,
   type WorkflowSource,
@@ -65,6 +67,9 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   let workFilter: WorkTypeFilter = 'all';
   let loadToken = 0;
   let presetFromPointer = false;
+  let pendingPortfolio: PortfolioImportRead | null = null;
+  let portfolioCompareLeft = '';
+  let portfolioCompareRight = '';
 
   const initial = decodeSelections(rubric, window.location.hash);
   if (initial.status === 'applied') {
@@ -119,11 +124,30 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       }));
     }
     if (note) {
-      main.append(el('p', {
-        className: 'notice',
-        attrs: { id: 'action-note', role: 'status', tabindex: '-1' },
-        text: note,
-      }));
+      if (pendingPortfolio && state.screen === 'portfolio') {
+        main.append(el('div', {
+          className: 'notice',
+          attrs: { id: 'action-note', role: 'status', tabindex: '-1' },
+        },
+        el('p', { text: note }),
+        el('div', { className: 'nav' },
+          el('button', {
+            text: 'Replace the portfolio',
+            attrs: { type: 'button', id: 'portfolio-replace', 'data-action': 'portfolio-replace' },
+          }),
+          el('button', {
+            className: 'secondary',
+            text: 'Keep the current portfolio',
+            attrs: { type: 'button', id: 'portfolio-keep', 'data-action': 'portfolio-keep' },
+          }),
+        )));
+      } else {
+        main.append(el('p', {
+          className: 'notice',
+          attrs: { id: 'action-note', role: 'status', tabindex: '-1' },
+          text: note,
+        }));
+      }
     }
     if (explorerOpen) {
       renderExplorer(main, catalog, {
@@ -136,15 +160,24 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     if (state.screen === 'questions') renderQuestions(main, rubric, state, queueFor(state.answers));
     if (state.screen === 'results') renderResults(main, rubric, state, queueFor(state.answers));
     if (state.screen === 'what-if') renderWhatIf(main, rubric, state, queueFor(state.draft));
-    if (state.screen === 'compare') renderCompare(main, rubric, scenarios, state);
+    if (state.screen === 'compare') {
+      renderCompare(main, rubric, scenarios, state, portfolio.map((item) => ({
+        id: item.id,
+        label: item.label,
+      })));
+    }
     if (state.screen === 'portfolio') {
-      renderPortfolio(main, rubric, portfolioDocument(rubric, portfolio), scenarios.map((scenario) => ({
+      const matrix = portfolioDocument(rubric, portfolio);
+      renderPortfolio(main, rubric, matrix, scenarios.map((scenario) => ({
         scenario,
         admission: portfolioAdmission(
           portfolio.length,
           portfolio.some((item) => answersMatch(rubric, item.answers, scenario.answers)),
         ),
-      })));
+      })), {
+        leftId: portfolioCompareLeft,
+        rightId: portfolioCompareRight,
+      });
     }
     const footer = el('footer', { className: 'site-footer' }, el('div', { className: 'wrap' },
       el('p', {
@@ -163,14 +196,22 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   const go = (next: AppState, focusTarget: FocusTarget, selector?: string, holdFocus = false): void => {
     loadToken += 1;
     note = null;
+    pendingPortfolio = null;
     state = next;
     pendingSelector = selector ?? null;
     render(focusTarget, holdFocus);
   };
 
-  const show = (next: AppState, focusTarget: FocusTarget, selector: string | null, message: string | null): void => {
+  const show = (
+    next: AppState,
+    focusTarget: FocusTarget,
+    selector: string | null,
+    message: string | null,
+    keepPending = false,
+  ): void => {
     loadToken += 1;
     note = message;
+    if (!keepPending) pendingPortfolio = null;
     state = next;
     pendingSelector = selector;
     render(focusTarget);
@@ -233,14 +274,34 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       go(compareFrom(scenarios, scenarioId), null, `#${viewHeadingId('compare')}`);
       return;
     }
+    if (action === 'compare-queued') {
+      const leftSelect = document.getElementById('portfolio-compare-left');
+      const rightSelect = document.getElementById('portfolio-compare-right');
+      if (leftSelect instanceof HTMLSelectElement) portfolioCompareLeft = leftSelect.value;
+      if (rightSelect instanceof HTMLSelectElement) portfolioCompareRight = rightSelect.value;
+      const left = portfolio.find((item) => item.id === portfolioCompareLeft);
+      const right = portfolio.find((item) => item.id === portfolioCompareRight);
+      if (!left || !right || left.id === right.id) return;
+      go({
+        screen: 'compare',
+        leftId: left.id,
+        rightId: right.id,
+        fromPortfolio: true,
+        pair: { left: snapshotFromQueued(left), right: snapshotFromQueued(right) },
+      }, null, `#${viewHeadingId('compare')}`);
+      return;
+    }
     if (action === 'compare-preset') {
       const preset = comparePresetById(button.dataset.presetId ?? '');
-      if (!preset || !scenarioById(preset.leftId) || !scenarioById(preset.rightId)) return;
+      const left = scenarioById(preset?.leftId ?? '');
+      const right = scenarioById(preset?.rightId ?? '');
+      if (!preset || !left || !right) return;
       const keyboard = event.detail === 0 || !fromPointer;
       go({
         screen: 'compare',
         leftId: preset.leftId,
         rightId: preset.rightId,
+        pair: { left: snapshotFromScenario(left), right: snapshotFromScenario(right) },
       }, null, '#compare-lesson', keyboard);
       return;
     }
@@ -330,13 +391,14 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
         return;
       }
       if (state.screen === 'compare') {
-        const scenario = scenarioById(button.dataset.scenarioId ?? state.rightId);
-        if (!scenario) return;
+        const side = compareSideForButton(state, button);
+        if (!side) return;
         go({
           screen: 'what-if',
-          scenarioId: scenario.id,
-          baseline: copyAnswers(scenario.answers),
-          draft: copyAnswers(scenario.answers),
+          scenarioId: side.scenarioId,
+          source: side.source,
+          baseline: copyAnswers(side.answers),
+          draft: copyAnswers(side.answers),
           criterionId,
         }, 'question');
         return;
@@ -423,6 +485,21 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       if (input instanceof HTMLInputElement) input.click();
       return;
     }
+    if (action === 'load-portfolio-json') {
+      const input = document.getElementById('load-portfolio-json-file');
+      if (input instanceof HTMLInputElement) input.click();
+      return;
+    }
+    if (action === 'portfolio-replace') {
+      if (!pendingPortfolio || pendingPortfolio.status !== 'applied') return;
+      applyPortfolioImport(pendingPortfolio);
+      return;
+    }
+    if (action === 'portfolio-keep') {
+      pendingPortfolio = null;
+      show({ screen: 'portfolio' }, null, '#action-note', 'Kept the current portfolio.');
+      return;
+    }
     if (action === 'restart') {
       banner = null;
       clearSelectionHash();
@@ -493,6 +570,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       return;
     }
     if (action === 'open-portfolio') {
+      syncComparePicks();
       go({ screen: 'portfolio' }, null, `#${viewHeadingId('portfolio')}`);
       return;
     }
@@ -510,6 +588,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
           answers: copyAnswers(scenario.answers),
         }];
       });
+      syncComparePicks();
       show({ screen: 'portfolio' }, null, `#${viewHeadingId('portfolio')}`, 'Starter set loaded. Four fictional workflows are queued.');
       return;
     }
@@ -533,6 +612,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       const id = button.dataset.itemId ?? '';
       if (!portfolio.some((item) => item.id === id)) return;
       portfolio = portfolio.filter((item) => item.id !== id);
+      syncComparePicks();
       show({ screen: 'portfolio' }, null, `#${viewHeadingId('portfolio')}`, 'Removed from the portfolio.');
       return;
     }
@@ -582,17 +662,43 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     if (target instanceof HTMLInputElement && target.type === 'file') {
       const file = target.files?.[0] ?? null;
       target.value = '';
-      if (file) void loadSavedFile(file);
+      if (!file) return;
+      if (target.id === 'load-portfolio-json-file') void loadPortfolioFile(file);
+      else void loadSavedFile(file);
       return;
     }
     if (target instanceof HTMLSelectElement) {
       const action = target.dataset.action;
       if (action === 'compare-left' && state.screen === 'compare') {
-        go({ ...state, leftId: target.value }, null, '#compare-left');
+        const left = resolvePickerSide(target.value);
+        const right = state.pair?.right ?? resolvePickerSide(state.rightId);
+        if (!left || !right) return;
+        go({
+          ...state,
+          leftId: left.id,
+          pair: { left, right },
+        }, null, '#compare-left');
         return;
       }
       if (action === 'compare-right' && state.screen === 'compare') {
-        go({ ...state, rightId: target.value }, null, '#compare-right');
+        const right = resolvePickerSide(target.value);
+        const left = state.pair?.left ?? resolvePickerSide(state.leftId);
+        if (!left || !right) return;
+        go({
+          ...state,
+          rightId: right.id,
+          pair: { left, right },
+        }, null, '#compare-right');
+        return;
+      }
+      if (action === 'portfolio-compare-left' && state.screen === 'portfolio') {
+        portfolioCompareLeft = target.value;
+        syncQueuedCompareButton();
+        return;
+      }
+      if (action === 'portfolio-compare-right' && state.screen === 'portfolio') {
+        portfolioCompareRight = target.value;
+        syncQueuedCompareButton();
         return;
       }
       if (action === 'what-if-question' && state.screen === 'what-if') {
@@ -713,6 +819,108 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     }, 'results', '#action-note', parsed.notice ?? 'Selections loaded.');
   }
 
+  async function loadPortfolioFile(file: File): Promise<void> {
+    const token = ++loadToken;
+    const fail = (message: string): void => {
+      if (token !== loadToken) return;
+      pendingPortfolio = null;
+      show({ screen: 'portfolio' }, null, '#action-note', message);
+    };
+    if (file.size > MAX_IMPORT_BYTES) {
+      fail(PORTFOLIO_IMPORT_NOTICES.rejected);
+      return;
+    }
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      fail(PORTFOLIO_IMPORT_NOTICES.rejected);
+      return;
+    }
+    if (token !== loadToken) return;
+    const parsed = importPortfolio(rubric, text);
+    if (parsed.status !== 'applied') {
+      fail(parsed.notice ?? PORTFOLIO_IMPORT_NOTICES.rejected);
+      return;
+    }
+    if (portfolio.length > 0) {
+      pendingPortfolio = parsed;
+      const noun = portfolio.length === 1 ? 'workflow' : 'workflows';
+      show(
+        { screen: 'portfolio' },
+        null,
+        '#action-note',
+        `Loading this file will replace the ${portfolio.length} ${noun} now in the portfolio.`,
+        true,
+      );
+      return;
+    }
+    applyPortfolioImport(parsed);
+  }
+
+  function applyPortfolioImport(parsed: PortfolioImportRead): void {
+    pendingPortfolio = null;
+    portfolio = parsed.items.map((item) => {
+      portfolioSeq += 1;
+      return {
+        id: `pf-${portfolioSeq}`,
+        label: item.label,
+        scenarioId: item.scenarioId,
+        source: item.source,
+        answers: copyAnswers(item.answers),
+      };
+    });
+    portfolioCompareLeft = portfolio[0]?.id ?? '';
+    portfolioCompareRight = portfolio[1]?.id ?? portfolio[0]?.id ?? '';
+    const loaded = parsed.items.length === 1
+      ? 'Portfolio loaded. 1 workflow is queued.'
+      : `Portfolio loaded. ${parsed.items.length} workflows are queued.`;
+    show({ screen: 'portfolio' }, null, `#${viewHeadingId('portfolio')}`, parsed.notice ?? loaded);
+  }
+
+  function snapshotFromQueued(item: QueuedWorkflow): CompareSideSnapshot {
+    const scenario = item.scenarioId ? scenarioById(item.scenarioId) : undefined;
+    return {
+      id: item.id,
+      business: item.label,
+      title: scenario?.title ?? 'Queued workflow',
+      scenarioId: item.scenarioId,
+      source: item.source,
+      answers: copyAnswers(item.answers),
+    };
+  }
+
+  function resolvePickerSide(id: string): CompareSideSnapshot | null {
+    const scenario = scenarioById(id);
+    if (scenario) return snapshotFromScenario(scenario);
+    const item = portfolio.find((entry) => entry.id === id);
+    return item ? snapshotFromQueued(item) : null;
+  }
+
+  function compareSideForButton(current: CompareState, button: HTMLButtonElement): CompareSideSnapshot | null {
+    const side = button.dataset.compareSide;
+    if (side === 'baseline' && current.pair) return current.pair.left;
+    if (side === 'comparison' && current.pair) return current.pair.right;
+    const scenario = scenarioById(button.dataset.scenarioId ?? current.rightId);
+    return scenario ? snapshotFromScenario(scenario) : current.pair?.right ?? null;
+  }
+
+  function syncQueuedCompareButton(): void {
+    const button = document.getElementById('compare-queued');
+    if (!(button instanceof HTMLButtonElement)) return;
+    button.disabled = portfolio.length < 2
+      || portfolioCompareLeft.length === 0
+      || portfolioCompareLeft === portfolioCompareRight;
+  }
+
+  function syncComparePicks(): void {
+    const ids = portfolio.map((item) => item.id);
+    if (!ids.includes(portfolioCompareLeft)) portfolioCompareLeft = ids[0] ?? '';
+    if (!ids.includes(portfolioCompareRight) || portfolioCompareRight === portfolioCompareLeft) {
+      portfolioCompareRight = ids.find((id) => id !== portfolioCompareLeft) ?? ids[0] ?? '';
+    }
+  }
+
   function currentQueue(current: AppState): {
     label: string;
     scenarioId: string | null;
@@ -768,6 +976,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       source: current.source,
       answers: copyAnswers(current.answers),
     });
+    syncComparePicks();
     const selector = focus === 'card' ? `#portfolio-item-${id}` : '#add-portfolio';
     show(state, null, selector, `${current.label} added to the portfolio.`);
   }
@@ -795,7 +1004,21 @@ function isExplorerFocus(value: string | undefined): value is ExplorerFocus {
 function compareFrom(scenarios: readonly Scenario[], scenarioId: string | null): CompareState {
   const left = scenarioId && scenarioById(scenarioId) ? scenarioId : scenarios[0]?.id ?? '';
   const right = scenarios.find((item) => item.id !== left)?.id ?? left;
-  return { screen: 'compare', leftId: left, rightId: right };
+  const leftScenario = scenarioById(left);
+  const rightScenario = scenarioById(right);
+  return {
+    screen: 'compare',
+    leftId: left,
+    rightId: right,
+    pair: leftScenario && rightScenario
+      ? { left: snapshotFromScenario(leftScenario), right: snapshotFromScenario(rightScenario) }
+      : undefined,
+  };
+}
+
+function scenarioSide(id: string): CompareSideSnapshot | null {
+  const scenario = scenarioById(id);
+  return scenario ? snapshotFromScenario(scenario) : null;
 }
 
 function restoreOne(draft: AnswerMap, baseline: AnswerMap, criterionId: string): AnswerMap {
@@ -837,8 +1060,8 @@ function summaryFor(rubric: Rubric, state: AppState): SummaryDocument | null {
     );
   }
   if (state.screen === 'compare') {
-    const left = scenarioById(state.leftId);
-    const right = scenarioById(state.rightId);
+    const left = state.pair?.left ?? scenarioSide(state.leftId);
+    const right = state.pair?.right ?? scenarioSide(state.rightId);
     if (!left || !right) return null;
     return summaryDocument(rubric, right.business, right.answers, evaluate(rubric, right.answers), {
       baselineWorkflow: left.business,

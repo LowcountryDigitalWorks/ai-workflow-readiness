@@ -143,6 +143,9 @@ describe('portfolio csv', () => {
     expect(csvCell('@sum')).toBe("'@sum");
     expect(csvCell('\tlead')).toBe("'\tlead");
     expect(csvCell('\rlead')).toBe('"\'\rlead"');
+    expect(csvCell(' =SUM(A1)')).toBe("' =SUM(A1)");
+    expect(csvCell('\n=1+1')).toBe('"\'\n=1+1"');
+    expect(csvCell('\u00A0=1+1')).toBe("'\u00A0=1+1");
     expect(csvCell(-4)).toBe('-4');
     const labeled = portfolioDocument(rubric, [{
       id: 'custom',
