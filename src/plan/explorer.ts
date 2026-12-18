@@ -53,18 +53,28 @@ export interface ExplorerStep {
   index: number;
   step: PrecedenceStep;
   heading: string;
+  summary: string;
   recommendation: Recommendation;
   sequencingGroup: SequencingGroup;
   detail: string;
 }
 
-/** Plain-language ladder titles. The rule id stays on `step`. */
+/** Plain-language ladder titles. The rule id stays on `step` for the data attribute. */
 const STEP_HEADING: Record<PrecedenceStep, string> = {
   'sensitive-or-high-impact-flag': 'Sensitive or high-impact information → HOLD',
   'risk-at-or-above-hold-threshold': 'Risk at or above the hold line → HOLD',
   'proceed-if-thresholds-met': 'Opportunity, readiness, and risk clear the proceed bar → PROCEED',
   'pilot-if-thresholds-met': 'Enough to learn from a small trial → PILOT',
   prepare: 'Opportunity or readiness missed the pilot bar → PREPARE',
+};
+
+/** Plain-language description shown in place of the internal rule id. */
+const STEP_SUMMARY: Record<PrecedenceStep, string> = {
+  'sensitive-or-high-impact-flag': 'This step fires when an answer is flagged as sensitive or high impact.',
+  'risk-at-or-above-hold-threshold': 'This step fires when the risk score is at or above the hold line.',
+  'proceed-if-thresholds-met': 'This step fires when opportunity, readiness, and risk each meet the proceed cutoff.',
+  'pilot-if-thresholds-met': 'This step fires when opportunity, readiness, and risk each meet the pilot cutoff.',
+  prepare: 'This step fires when no earlier step matched.',
 };
 
 export interface ExplorerCatalog {
@@ -123,6 +133,7 @@ export function explorerCatalog(rubric: Rubric): ExplorerCatalog {
         index: index + 1,
         step,
         heading: STEP_HEADING[step],
+        summary: STEP_SUMMARY[step],
         recommendation: described.recommendation,
         sequencingGroup: SEQUENCING_BY_STEP[step],
         detail: described.detail,

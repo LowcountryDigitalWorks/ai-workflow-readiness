@@ -167,9 +167,9 @@ test('opens compare presets, plain ladder titles, and a portfolio starter set', 
   await page.locator('#explorer-toggle').click();
   await page.getByRole('button', { name: 'Decision ladder', exact: true }).click();
   await expect(page.locator('#explorer-ladder h3').nth(0)).toHaveText('1. Sensitive or high-impact information → HOLD');
-  await expect(page.locator('#explorer-ladder .rule-id').nth(0)).toHaveText('Rule id: sensitive-or-high-impact-flag');
+  await expect(page.locator('#explorer-ladder .step-plain').nth(0)).toHaveText('This step fires when an answer is flagged as sensitive or high impact.');
   await expect(page.locator('#explorer-ladder h3').nth(1)).toHaveText('2. Risk at or above the hold line → HOLD');
-  await expect(page.locator('#explorer-ladder .rule-id').nth(1)).toHaveText('Rule id: risk-at-or-above-hold-threshold');
+  await expect(page.locator('#explorer-ladder .step-plain').nth(1)).toHaveText('This step fires when the risk score is at or above the hold line.');
   await expect(page.locator('#explorer-ladder li')).toHaveCount(5);
 
   await page.getByRole('button', { name: /Portfolio \(0 of 4\)/ }).click();

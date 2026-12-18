@@ -11,7 +11,6 @@ import {
   labelPlacement,
   markerCaption,
   markerGeometry,
-  markerOffset,
   markerShape,
   plotMarkers,
   plotX,
@@ -100,13 +99,6 @@ describe('portfolio quadrant math', () => {
   it('shortens labels, separates shared points, and names every score', () => {
     expect(markerCaption('Plimwort Salon')).toBe('Plimwort');
     expect(markerCaption('Supercalifragilistic')).toBe('Supercalifr\u2026');
-    expect(markerOffset(0, 1)).toEqual({ dx: 0, dy: 0 });
-    const up = markerOffset(0, 2);
-    const down = markerOffset(1, 2);
-    expect(up.dy).toBeLessThan(0);
-    expect(down.dy).toBeGreaterThan(0);
-    expect(up.dx).toBe(0);
-    expect(down.dx).toBe(0);
     const shared = plotMarkers([
       point({ id: 'a', label: 'Plimwort Salon', recommendation: 'PROCEED', opportunity: 80, readiness: 100, risk: 30 }),
       point({ id: 'b', label: 'Buttonlark Homework Club', recommendation: 'HOLD', opportunity: 80, readiness: 100, risk: 38 }),
@@ -210,9 +202,145 @@ describe('portfolio quadrant math', () => {
     }
     const shared = plotMarkers(corners.slice(4));
     expect(shared[0]?.cx).not.toBe(shared[1]?.cx);
-    expect(shared[0]?.labelY).not.toBe(shared[1]?.labelY);
+    expect(shared[0]?.cy).toBe(shared[1]?.cy);
+    expect(labelsOverlap(shared)).toBe(false);
+  });
+
+  it('separates nearby markers and labels for the reported clusters', () => {
+    const markers = scenarioMarkers();
+    const byId = (ids: readonly string[]): QuadrantInput[] => ids.map((id) => {
+      const marker = markers.find((item) => item.id === id);
+      if (!marker) throw new Error(id);
+      return marker;
+    });
+    const clusters = [
+      ['hearthline-hardware', 'plimwort-salon', 'buttonlark-homework-club'],
+      ['spokehenge-cycles', 'plimwort-salon'],
+      ['pebblewick-scoop', 'brackwater-plumbing', 'quillbark-outfitters', 'marshpenny-books'],
+    ];
+    for (const ids of clusters) {
+      const plotted = plotMarkers(byId(ids));
+      expect(plotted.map((item) => item.id)).toEqual(ids);
+      expectMarkersInsideAndApart(plotted);
+      expect(labelsOverlap(plotted)).toBe(false);
+      expect(labelsHitMarkers(plotted)).toBe(false);
+      for (const marker of plotted) {
+        const box = labelBox(marker.labelX, marker.labelY, marker.labelAnchor, marker.caption);
+        expect(box.x1).toBeGreaterThanOrEqual(0);
+        expect(box.y1).toBeGreaterThanOrEqual(0);
+        expect(box.x2).toBeLessThanOrEqual(QUADRANT_LAYOUT.viewWidth);
+        expect(box.y2).toBeLessThanOrEqual(QUADRANT_LAYOUT.viewHeight);
+      }
+      const reversed = plotMarkers([...byId(ids)].reverse());
+      expect(placementKey(reversed)).toEqual(placementKey(plotted));
+    }
+  });
+
+  it('keeps every 2-, 3-, and 4-workflow combination inside the plot without marker overlap', () => {
+    const markers = scenarioMarkers();
+    const groups = [
+      ...combinations(markers, 2),
+      ...combinations(markers, 3),
+      ...combinations(markers, 4),
+    ];
+    expect(groups).toHaveLength(1079);
+    for (const group of groups) {
+      const plotted = plotMarkers(group);
+      expect(plotted).toHaveLength(group.length);
+      expectMarkersInsideAndApart(plotted);
+      const reversed = plotMarkers([...group].reverse());
+      expect(placementKey(reversed)).toEqual(placementKey(plotted));
+    }
   });
 });
+
+function scenarioMarkers(): QuadrantInput[] {
+  return scenarios.map((scenario) => {
+    const result = evaluate(rubric, scenario.answers);
+    return point({
+      id: scenario.id,
+      label: scenario.business,
+      recommendation: result.recommendation,
+      opportunity: result.opportunity.score,
+      readiness: result.readiness.score,
+      risk: result.risk.score,
+      riskBand: result.risk.band,
+    });
+  });
+}
+
+function combinations<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  const pick: T[] = [];
+  const walk = (start: number): void => {
+    if (pick.length === size) {
+      out.push([...pick]);
+      return;
+    }
+    for (let index = start; index < items.length; index += 1) {
+      const item = items[index];
+      if (item === undefined) continue;
+      pick.push(item);
+      walk(index + 1);
+      pick.pop();
+    }
+  };
+  walk(0);
+  return out;
+}
+
+function expectMarkersInsideAndApart(markers: readonly PlottedMarker[]): void {
+  const limits = centerLimits();
+  const min = QUADRANT_LAYOUT.markerRadius * 2 + 4;
+  for (const marker of markers) {
+    expect(marker.cx).toBeGreaterThanOrEqual(limits.minX);
+    expect(marker.cx).toBeLessThanOrEqual(limits.maxX);
+    expect(marker.cy).toBeGreaterThanOrEqual(limits.minY);
+    expect(marker.cy).toBeLessThanOrEqual(limits.maxY);
+    expectShapeInsidePlot(marker);
+  }
+  for (let left = 0; left < markers.length; left += 1) {
+    for (let right = left + 1; right < markers.length; right += 1) {
+      const a = markers[left];
+      const b = markers[right];
+      if (!a || !b) continue;
+      expect(Math.hypot(a.cx - b.cx, a.cy - b.cy)).toBeGreaterThanOrEqual(min);
+    }
+  }
+}
+
+function labelsOverlap(markers: readonly PlottedMarker[]): boolean {
+  const boxes = markers.map((marker) => labelBox(marker.labelX, marker.labelY, marker.labelAnchor, marker.caption));
+  for (let left = 0; left < boxes.length; left += 1) {
+    for (let right = left + 1; right < boxes.length; right += 1) {
+      const a = boxes[left];
+      const b = boxes[right];
+      if (!a || !b) continue;
+      if (a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1) return true;
+    }
+  }
+  return false;
+}
+
+function labelsHitMarkers(markers: readonly PlottedMarker[]): boolean {
+  const radius = QUADRANT_LAYOUT.markerRadius;
+  for (const label of markers) {
+    const box = labelBox(label.labelX, label.labelY, label.labelAnchor, label.caption);
+    for (const marker of markers) {
+      const x = Math.max(box.x1, Math.min(marker.cx, box.x2));
+      const y = Math.max(box.y1, Math.min(marker.cy, box.y2));
+      if ((marker.cx - x) ** 2 + (marker.cy - y) ** 2 < radius * radius) return true;
+    }
+  }
+  return false;
+}
+
+function placementKey(markers: readonly PlottedMarker[]): string {
+  return [...markers]
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((marker) => [marker.id, marker.cx, marker.cy, marker.labelX, marker.labelY, marker.labelAnchor].join(':'))
+    .join('|');
+}
 
 function expectShapeInsidePlot(marker: PlottedMarker): void {
   const { left, top, width, height, markerRadius } = QUADRANT_LAYOUT;

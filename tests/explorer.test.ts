@@ -26,9 +26,13 @@ describe('rubric explorer catalog', () => {
     expect(catalog.steps.map((step) => step.step)).toEqual([...PRECEDENCE_STEPS]);
     expect(catalog.steps.map((step) => step.index)).toEqual([1, 2, 3, 4, 5]);
     expect(catalog.steps[0]?.heading).toBe('Sensitive or high-impact information → HOLD');
+    expect(catalog.steps[0]?.summary).toBe('This step fires when an answer is flagged as sensitive or high impact.');
+    expect(catalog.steps[2]?.summary).toBe('This step fires when opportunity, readiness, and risk each meet the proceed cutoff.');
     for (const step of catalog.steps) {
       expect(step.heading.endsWith(`→ ${step.recommendation}`)).toBe(true);
       expect(step.heading).not.toContain(step.step);
+      expect(step.summary).not.toContain(step.step);
+      expect(step.summary.toLowerCase()).not.toContain('rule id');
     }
     expect(catalog.steps[2]?.detail).toContain(String(rubric.thresholds.proceed.opportunityMin));
     expect(catalog.steps[2]?.detail).toContain(String(rubric.thresholds.proceed.riskMax));

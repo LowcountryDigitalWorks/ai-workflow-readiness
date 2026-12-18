@@ -82,6 +82,57 @@ test('prints the score band on its own line', async ({ page }) => {
   expect(fit.scrollHeight).toBeLessThanOrEqual(fit.clientHeight + 1);
 });
 
+test('names the chart scroll region, the legend groups, and the results action clusters', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Plimwort Salon' }).click();
+  for (let guard = 0; guard < 12; guard += 1) {
+    const see = page.getByRole('button', { name: 'See scores', exact: true });
+    if (await see.count()) {
+      await see.click();
+      break;
+    }
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+  }
+  await expect(page.getByRole('group', { name: 'Export' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Next steps' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Print summary', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download Markdown', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy Markdown', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download JSON', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add to portfolio', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Compare two scenarios', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review answers', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Choose another workflow', exact: true }).click();
+  await page.getByRole('button', { name: "High opportunity, still HOLD (children's information)", exact: true }).click();
+  await page.locator('#compare-lesson').click();
+  const pointerOutline = await page.locator('#compare-lesson').evaluate((node) => getComputedStyle(node).outlineStyle);
+  expect(pointerOutline).toBe('none');
+
+  await page.getByRole('button', { name: /Portfolio \(0 of 4\)/ }).click();
+  await page.getByRole('button', { name: 'Load a starter set of four', exact: true }).click();
+  const scroller = page.locator('.quadrant-scroll');
+  await expect(scroller).toHaveAttribute('tabindex', '0');
+  await expect(scroller).toHaveAttribute('role', 'region');
+  await expect(scroller).toHaveAttribute('aria-label', /Scroll sideways to see the whole chart/);
+  await expect(page.locator('.quadrant-scroll-hint')).toHaveText('Scroll sideways to see the whole chart.');
+  await expect(page.getByText('Shape = recommendation', { exact: true })).toBeVisible();
+  await expect(page.getByText('Edge = risk band', { exact: true })).toBeVisible();
+  const phoneHint = await page.locator('.quadrant-scroll-hint').evaluate((node) => getComputedStyle(node).display);
+  expect(phoneHint).not.toBe('none');
+  const halo = await page.locator('.marker-label').first().evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { paintOrder: style.paintOrder, strokeWidth: style.strokeWidth, lineJoin: style.strokeLinejoin };
+  });
+  expect(halo.paintOrder).toBe('stroke');
+  expect(halo.strokeWidth).toBe('3px');
+  expect(halo.lineJoin).toBe('round');
+  await page.setViewportSize({ width: 900, height: 800 });
+  const desktopHint = await page.locator('.quadrant-scroll-hint').evaluate((node) => getComputedStyle(node).display);
+  expect(desktopHint).toBe('none');
+});
+
 test('keeps compare choices inside a narrow phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/');

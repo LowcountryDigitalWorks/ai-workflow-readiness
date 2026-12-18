@@ -108,7 +108,7 @@ function ladderPanel(catalog: ExplorerCatalog): HTMLElement {
       },
     },
     el('h3', { className: 'step-title', text: `${step.index}. ${step.heading}` }),
-    el('p', { className: 'rule-id', text: `Rule id: ${step.step}` }),
+    el('p', { className: 'step-plain', text: step.summary }),
     el('p', { text: `${step.recommendation}. Sequencing: ${step.sequencingGroup}.` }),
     el('p', { text: step.detail }),
     ))),
