@@ -1,0 +1,525 @@
+{
+  "version": "1.0.0",
+  "baselines": {
+    "opportunity": 0,
+    "readiness": 40,
+    "risk": 0
+  },
+  "baselineWhy": {
+    "opportunity": "Opportunity starts at 0 and rises only from answers about volume, repetition, and how steady the inputs are.",
+    "readiness": "Readiness starts at 40, below the proceed bar, and moves up or down with the answers.",
+    "risk": "Risk starts at 0 and rises from impact, exposure, review gaps, and the kind of information involved."
+  },
+  "bands": [
+    { "id": "low", "label": "low", "min": 0, "max": 39 },
+    { "id": "moderate", "label": "moderate", "min": 40, "max": 69 },
+    { "id": "high", "label": "high", "min": 70, "max": 100 }
+  ],
+  "thresholds": {
+    "riskHold": 65,
+    "proceed": { "opportunityMin": 70, "readinessMin": 70, "riskMax": 40 },
+    "pilot": { "opportunityMin": 50, "readinessMin": 45, "riskMax": 64 }
+  },
+  "holdFlags": [
+    {
+      "id": "health",
+      "label": "Health information",
+      "explanation": "Health information is a sensitive-data flag. This rubric forces HOLD, no matter the other scores."
+    },
+    {
+      "id": "legal",
+      "label": "Legal matters or legal decisions",
+      "explanation": "Legal matters or legal decisions are a high-impact flag. This rubric forces HOLD, no matter the other scores."
+    },
+    {
+      "id": "financial-decisions-about-people",
+      "label": "Financial decisions about a person",
+      "explanation": "A financial decision about a person, such as credit or eligibility, is a high-impact flag. This rubric forces HOLD, no matter the other scores."
+    },
+    {
+      "id": "children",
+      "label": "Information about children",
+      "explanation": "Information about children is a high-impact flag. This rubric forces HOLD, no matter the other scores."
+    },
+    {
+      "id": "employment-decisions",
+      "label": "Employment decisions about a person",
+      "explanation": "An employment decision about a person is a high-impact flag. This rubric forces HOLD, no matter the other scores."
+    },
+    {
+      "id": "safety-critical",
+      "label": "Safety-critical steps",
+      "explanation": "A safety-critical step is a high-impact flag. This rubric forces HOLD, no matter the other scores."
+    }
+  ],
+  "precedence": [
+    "sensitive-or-high-impact-flag",
+    "risk-at-or-above-hold-threshold",
+    "proceed-if-thresholds-met",
+    "pilot-if-thresholds-met",
+    "prepare"
+  ],
+  "unanswered": {
+    "readiness": -5,
+    "explanation": "No selection was made for \"{prompt}\". Unanswered questions lower readiness and stay in the trace."
+  },
+  "unrecognized": {
+    "readiness": -8,
+    "explanation": "A selection ({ids}) does not match a known option for this question. It is treated as unknown and lowers readiness."
+  },
+  "scoreCopy": {
+    "opportunity": {
+      "title": "Opportunity",
+      "summary": "How much time and repetition this workflow might be able to hand to a helper. A high score is not a reason to skip review."
+    },
+    "readiness": {
+      "title": "Readiness",
+      "summary": "How settled the workflow is: written steps, steady inputs, and a person who can check the work. Unknown answers lower this score."
+    },
+    "risk": {
+      "title": "Risk",
+      "summary": "How much harm a wrong or early output could do. A higher score is a warning. It is not blended with the other scores."
+    }
+  },
+  "recommendationCopy": {
+    "PROCEED": {
+      "title": "PROCEED",
+      "summary": "Opportunity and readiness both clear the stricter bar, and risk is at most 40, with no sensitive-data or high-impact flag. The low band ends at 39, so a risk of 40 is moderate and still meets this bar. This is the strongest label in the demo. It is a teaching result, not a deployment approval.",
+      "nextAction": "Educational next step: name who would check a draft before it left this fictional shop. A classroom exercise, not approval to deploy."
+    },
+    "PILOT": {
+      "title": "PILOT",
+      "summary": "There is enough opportunity to learn from a small trial, and risk is under the hold line, but the answers do not clear the stricter proceed bar.",
+      "nextAction": "Educational next step: pick one repeated slice for a supervised classroom trial and see which score missed PROCEED. A classroom exercise, not a launch."
+    },
+    "PREPARE": {
+      "title": "PREPARE",
+      "summary": "The answers miss the pilot bar on opportunity or readiness. Risk of 65 or more is already HOLD, one point above the pilot maximum of 64, so this label does not describe risk above the pilot line and short of HOLD. The trace shows which opportunity or readiness answer fell short.",
+      "nextAction": "Educational next step: change the fictional opportunity or readiness answer that missed the pilot bar, then score it again. A classroom exercise, not a sign-off."
+    },
+    "HOLD": {
+      "title": "HOLD",
+      "summary": "The demo stops at HOLD. A sensitive-data or high-impact flag is selected, or the risk score is at or above the hold threshold. The three scores stay visible and are not blended.",
+      "nextAction": "Educational next step: leave the flagged or high-risk step with a person and read the trace for the flag or score that forced HOLD. A classroom exercise, not a waiver."
+    }
+  },
+  "criteria": [
+    {
+      "id": "frequency",
+      "prompt": "How often does this workflow happen?",
+      "help": "Count a normal week, not a rare busy day.",
+      "input": "single",
+      "weight": 1,
+      "options": [
+        {
+          "id": "few-per-month",
+          "label": "A few times a month",
+          "effects": { "opportunity": 10 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "The workflow happens only a few times a month, so the time at stake is small."
+        },
+        {
+          "id": "several-per-week",
+          "label": "Several times a week",
+          "effects": { "opportunity": 22 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "The workflow happens several times a week, so there is a real but limited amount of time at stake."
+        },
+        {
+          "id": "many-per-day",
+          "label": "Many times a day",
+          "effects": { "opportunity": 34 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "The workflow happens many times a day, so the time at stake is large."
+        },
+        {
+          "id": "not-sure",
+          "label": "Not sure",
+          "effects": { "readiness": -8 },
+          "flags": [],
+          "unknown": true,
+          "explanation": "Not sure was selected for how often the work happens. Unknown answers lower readiness and stay in the trace."
+        }
+      ]
+    },
+    {
+      "id": "repetition",
+      "prompt": "How alike are the steps each time?",
+      "help": "Routine means the steps look alike. Judgment means a person decides something new each time.",
+      "input": "single",
+      "weight": 1,
+      "options": [
+        {
+          "id": "mostly-judgment",
+          "label": "Mostly judgment, different each time",
+          "effects": { "opportunity": 6 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Most of the work is judgment and changes each time, so a helper has less routine to take on."
+        },
+        {
+          "id": "mixed",
+          "label": "A mix of routine and judgment",
+          "effects": { "opportunity": 16 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "The work mixes routine steps with judgment."
+        },
+        {
+          "id": "mostly-same",
+          "label": "Mostly the same steps each time",
+          "effects": { "opportunity": 28 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "The steps are mostly the same each time, which is a stronger opening for a helper."
+        },
+        {
+          "id": "not-sure",
+          "label": "Not sure",
+          "effects": { "readiness": -8 },
+          "flags": [],
+          "unknown": true,
+          "explanation": "Not sure was selected for how repetitive the steps are. Unknown answers lower readiness and stay in the trace."
+        }
+      ]
+    },
+    {
+      "id": "documentation",
+      "prompt": "How much of the workflow is written down?",
+      "help": "Count only material people actually open while doing the work.",
+      "input": "single",
+      "weight": 1,
+      "options": [
+        {
+          "id": "little-written",
+          "label": "Little of it is written down",
+          "effects": { "readiness": 0 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Little of the workflow is written down, so readiness does not rise."
+        },
+        {
+          "id": "some-notes",
+          "label": "Some notes or examples exist",
+          "effects": { "readiness": 12 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Some notes exist, but they are not yet a routine people follow."
+        },
+        {
+          "id": "used-sop",
+          "label": "A written routine people actually use",
+          "effects": { "readiness": 24 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "A written routine that people actually use makes the workflow easier to hand to a helper carefully."
+        },
+        {
+          "id": "not-sure",
+          "label": "Not sure",
+          "effects": { "readiness": -12 },
+          "flags": [],
+          "unknown": true,
+          "explanation": "Not sure was selected for how much is written down. Unknown answers lower readiness and stay in the trace."
+        }
+      ]
+    },
+    {
+      "id": "input-stability",
+      "prompt": "How steady are the inputs?",
+      "help": "Steady fields are things like a date, a name, and a short reason that show up every time.",
+      "input": "single",
+      "weight": 1,
+      "options": [
+        {
+          "id": "varies",
+          "label": "Inputs vary a lot in shape",
+          "effects": { "opportunity": 4, "readiness": 0 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Inputs vary a lot in shape, so there is only a small opportunity gain."
+        },
+        {
+          "id": "mostly-similar",
+          "label": "Mostly similar, with some exceptions",
+          "effects": { "opportunity": 12, "readiness": 6 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Inputs are mostly similar, with some exceptions."
+        },
+        {
+          "id": "same-fields",
+          "label": "The same fields every time",
+          "effects": { "opportunity": 18, "readiness": 12 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "The same fields show up every time, which is easier to prepare and a stronger opportunity."
+        },
+        {
+          "id": "not-sure",
+          "label": "Not sure",
+          "effects": { "readiness": -8 },
+          "flags": [],
+          "unknown": true,
+          "explanation": "Not sure was selected for how steady the inputs are. Unknown answers lower readiness and stay in the trace."
+        }
+      ]
+    },
+    {
+      "id": "staff-grip",
+      "prompt": "How well can staff describe the workflow today?",
+      "help": "This is about the workflow, not about comfort with a particular product.",
+      "input": "single",
+      "weight": 1,
+      "options": [
+        {
+          "id": "invent",
+          "label": "We still invent it as we go",
+          "effects": { "readiness": 0 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Staff still invent the workflow as they go, so readiness does not rise."
+        },
+        {
+          "id": "gaps",
+          "label": "We can explain it, with gaps",
+          "effects": { "readiness": 10 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Staff can explain the work, and they also named gaps."
+        },
+        {
+          "id": "follow",
+          "label": "A new person could follow the written steps",
+          "effects": { "readiness": 18 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "A new person could follow the written steps, which is a strong readiness signal."
+        },
+        {
+          "id": "not-sure",
+          "label": "Not sure",
+          "effects": { "readiness": -10 },
+          "flags": [],
+          "unknown": true,
+          "explanation": "Not sure was selected for how well staff can describe the workflow. Unknown answers lower readiness and stay in the trace."
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "prompt": "Who reviews the result before it is used?",
+      "help": "Review means a person looks before the result is sent, saved over the original, or used to decide.",
+      "input": "single",
+      "weight": 1,
+      "options": [
+        {
+          "id": "every-item",
+          "label": "A person reviews every item before it is used",
+          "effects": { "readiness": 16, "risk": 4 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "A person reviews every item before it is used."
+        },
+        {
+          "id": "sample",
+          "label": "A person reviews a sample",
+          "effects": { "readiness": 6, "risk": 14 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Only a sample is reviewed, so some output could go out unseen."
+        },
+        {
+          "id": "none-yet",
+          "label": "No review step yet",
+          "effects": { "readiness": 0, "risk": 29 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "No review step is planned yet, so risk rises sharply."
+        },
+        {
+          "id": "not-sure",
+          "label": "Not sure",
+          "effects": { "readiness": -10, "risk": 12 },
+          "flags": [],
+          "unknown": true,
+          "explanation": "Not sure was selected for who reviews the work. Unknown answers lower readiness and stay in the trace."
+        }
+      ]
+    },
+    {
+      "id": "impact",
+      "prompt": "What could a mistake change before a person intervenes?",
+      "help": "This question has weight 2. Its points are doubled because the cost of being wrong changes the result so much. Pick the most serious outcome that could happen before a person intervenes.",
+      "input": "single",
+      "weight": 2,
+      "options": [
+        {
+          "id": "easy-to-fix",
+          "label": "A mistake is easy to fix before it matters",
+          "effects": { "risk": 4 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "A mistake is easy to fix before it matters."
+        },
+        {
+          "id": "might-be-seen",
+          "label": "Someone outside the business might see a mistake",
+          "effects": { "risk": 8 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Someone outside the business might see a mistake."
+        },
+        {
+          "id": "outcome-could-change",
+          "label": "A mistake could change money, access, or a decision",
+          "effects": { "risk": 14 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "A mistake could change money, access, or a decision."
+        },
+        {
+          "id": "not-sure",
+          "label": "Not sure",
+          "effects": { "readiness": -6, "risk": 5 },
+          "flags": [],
+          "unknown": true,
+          "explanation": "Not sure was selected for what a mistake would change. Unknown answers lower readiness and stay in the trace."
+        }
+      ]
+    },
+    {
+      "id": "destination",
+      "prompt": "Where does the work product go?",
+      "help": "Automatically means no person approves that specific item.",
+      "input": "single",
+      "weight": 1,
+      "options": [
+        {
+          "id": "internal",
+          "label": "Stays inside the business for staff",
+          "effects": { "risk": 4 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "The work product stays inside the business for staff."
+        },
+        {
+          "id": "after-approval",
+          "label": "Goes out only after a person approves it",
+          "effects": { "risk": 10 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "The work product goes out only after a person approves it."
+        },
+        {
+          "id": "automatic",
+          "label": "Goes out automatically",
+          "effects": { "risk": 24 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "The work product goes out automatically."
+        },
+        {
+          "id": "not-sure",
+          "label": "Not sure",
+          "effects": { "readiness": -8, "risk": 8 },
+          "flags": [],
+          "unknown": true,
+          "explanation": "Not sure was selected for where the work product goes. Unknown answers lower readiness and stay in the trace."
+        }
+      ]
+    },
+    {
+      "id": "information",
+      "prompt": "What kind of information does the workflow touch?",
+      "help": "Select every kind that applies. Not sure clears the other boxes and lowers readiness. Health, legal decisions, financial decisions about a person, children, employment decisions, and safety-critical steps force HOLD.",
+      "input": "multi",
+      "weight": 1,
+      "options": [
+        {
+          "id": "ordinary",
+          "label": "Ordinary operations notes",
+          "effects": { "risk": 3 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Ordinary operations notes add a small amount of risk."
+        },
+        {
+          "id": "contact",
+          "label": "Customer contact details",
+          "effects": { "risk": 5 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Customer contact details add risk because they identify a person."
+        },
+        {
+          "id": "invoices",
+          "label": "Invoices and payment status",
+          "effects": { "risk": 8 },
+          "flags": [],
+          "unknown": false,
+          "explanation": "Invoices and payment status add risk because they describe money owed. This is not, by itself, a financial decision about a person."
+        },
+        {
+          "id": "health",
+          "label": "Health information",
+          "effects": { "risk": 22 },
+          "flags": ["health"],
+          "unknown": false,
+          "explanation": "Health information is part of the workflow."
+        },
+        {
+          "id": "legal",
+          "label": "Legal matters or legal decisions",
+          "effects": { "risk": 22 },
+          "flags": ["legal"],
+          "unknown": false,
+          "explanation": "Legal matters or legal decisions are part of the workflow."
+        },
+        {
+          "id": "financial-decisions-about-people",
+          "label": "Financial decisions about a person",
+          "effects": { "risk": 22 },
+          "flags": ["financial-decisions-about-people"],
+          "unknown": false,
+          "explanation": "The workflow would make or draft a financial decision about a person."
+        },
+        {
+          "id": "children",
+          "label": "Information about children",
+          "effects": { "risk": 22 },
+          "flags": ["children"],
+          "unknown": false,
+          "explanation": "The workflow touches information about children."
+        },
+        {
+          "id": "employment-decisions",
+          "label": "Employment decisions about a person",
+          "effects": { "risk": 22 },
+          "flags": ["employment-decisions"],
+          "unknown": false,
+          "explanation": "The workflow would make or draft an employment decision about a person."
+        },
+        {
+          "id": "safety-critical",
+          "label": "Safety-critical steps",
+          "effects": { "risk": 22 },
+          "flags": ["safety-critical"],
+          "unknown": false,
+          "explanation": "A safety-critical step is part of the workflow."
+        },
+        {
+          "id": "not-sure",
+          "label": "Not sure",
+          "effects": { "readiness": -10, "risk": 6 },
+          "flags": [],
+          "unknown": true,
+          "explanation": "Not sure was selected for the kind of information involved. Unknown answers lower readiness and stay in the trace."
+        }
+      ]
+    }
+  ]
+}
