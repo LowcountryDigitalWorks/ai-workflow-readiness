@@ -180,7 +180,7 @@ test('adds customized selections from the walkthrough', async ({ page }) => {
 
 test('opens the rubric explorer with selections only', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'How scoring works', exact: true }).click();
+  await page.locator('#explorer-toggle').click();
   await expect(page.locator('#scoring-explorer')).toBeVisible();
   await expect(page.locator('[data-band="low"]')).toHaveAttribute('data-min', '0');
   await expect(page.locator('[data-band="low"]')).toHaveAttribute('data-max', '39');
@@ -239,7 +239,7 @@ test('previews a single downgrade from PROCEED and skips PREPARE', async ({ page
 test('passes axe in light and dark on the explorer, portfolio, and fragility check', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
-  await page.getByRole('button', { name: 'How scoring works', exact: true }).click();
+  await page.locator('#explorer-toggle').click();
   await page.getByRole('button', { name: 'Questions', exact: true }).click();
   await expectNoSeriousAxe(page);
   await page.getByRole('button', { name: /Portfolio \(0 of 4\)/ }).click();
@@ -251,7 +251,7 @@ test('passes axe in light and dark on the explorer, portfolio, and fragility che
   await page.emulateMedia({ colorScheme: 'light' });
   await completePrefilled(page, 'Plimwort Salon');
   await expect(page.locator('#fragility')).toBeVisible();
-  await page.getByRole('button', { name: 'How scoring works', exact: true }).click();
+  await page.locator('#explorer-toggle').click();
   await expectNoSeriousAxe(page);
   await expectNoOverflow(page);
   await expectNoFreeText(page);
@@ -264,7 +264,7 @@ test('stays local with no storage writes for the portfolio, explorer, and downgr
   });
   await installPrivacyProbe(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'How scoring works', exact: true }).click();
+  await page.locator('#explorer-toggle').click();
   await page.getByRole('button', { name: 'Decision ladder', exact: true }).click();
   await page.getByRole('button', { name: /Portfolio \(0 of 4\)/ }).click();
   await addScenario(page, 'Spokehenge Cycles');

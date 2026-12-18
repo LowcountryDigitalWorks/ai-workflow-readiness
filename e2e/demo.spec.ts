@@ -64,7 +64,7 @@ test('keyboard-only path from a blank workflow', async ({ page }) => {
   for (let guard = 0; guard < 20; guard += 1) {
     await page.keyboard.press('Tab');
     const label = await page.evaluate(() => document.activeElement?.textContent ?? '');
-    if (label.includes('Start with a blank workflow')) break;
+    if (label.includes('Score my own workflow (start blank)')) break;
   }
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Blank workflow' })).toBeVisible();

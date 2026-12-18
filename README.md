@@ -1,6 +1,42 @@
 # AI Workflow Readiness
 
-Educational demo. A person chooses one fictional workflow, or starts blank, and answers with selections only. The page shows three separate scores — opportunity, readiness, and risk — each from 0 to 100 with a band, plus one recommendation: PROCEED, PILOT, PREPARE, or HOLD. The scores are never blended into one number. Two workflows can be compared side by side, and a what-if keeps the current answers as a fixed baseline while one selection changes. A path forward lists up to three selection changes that would move the recommendation to a stronger tier. For PROCEED and PILOT, a short list shows single selection changes that would weaken it. Up to four workflows can sit in an in-memory portfolio, grouped by the precedence step that fired. A link can carry selections in the page hash. A saved JSON summary can be loaded back as selections only. How scoring works reads the rubric on the page.
+AI Workflow Readiness is a local educational page for someone looking at a repeated small-business task. You choose a fictional workflow or start blank, answer with selections only, and read three separate scores — opportunity, readiness, and risk — plus one recommendation: PROCEED, PILOT, PREPARE, or HOLD. The scores are never blended, and nothing you select is stored or sent.
+
+## Try it in three steps
+
+1. Choose a sample workflow, or start blank.
+2. Answer the nine selection questions.
+3. Read the three scores and the recommendation.
+
+## Feature map
+
+| Feature | Source |
+| --- | --- |
+| Start screen, scores, compare, and what-if | `src/ui/render.ts`, `src/ui/app.ts` |
+| Fictional workflows and work-type labels | `src/scenarios/scenarios.ts` |
+| Rubric, bands, and score copy | `src/rubric/rubric.v1.json` |
+| Three scores | `src/engine/evaluate.ts` |
+| HOLD precedence | `src/engine/decide.ts`, `src/rubric/types.ts` |
+| Compare difference | `src/engine/compare.ts`, `src/plan/lesson.ts` |
+| What-if and path forward | `src/engine/path.ts` |
+| Downgrade check | `src/engine/fragility.ts` |
+| Portfolio queue and sequencing | `src/ui/portfolio.ts`, `src/plan/portfolio.ts`, `src/engine/sequence.ts` |
+| How scoring works | `src/ui/explorer.ts`, `src/plan/explorer.ts` |
+| Pre-pilot checklist | `src/plan/checklist.ts` |
+| Selection link | `src/share/hash.ts` |
+| Load saved JSON | `src/share/import.ts` |
+| Page styles | `src/style.css` |
+
+## Engineering constraints
+
+- The page is vanilla TypeScript. Vite writes a static `dist/` folder, and `vite.config.ts` sets `base` to `./`.
+- `package.json` lists devDependencies only. The page does not load a UI framework, a font file, an analytics script, or any other third-party script.
+- Answers are selections. There is no text field and no search field.
+- The page does not write to `localStorage`, `sessionStorage`, `IndexedDB`, or cookies. A copied link puts selections in the URL hash, and the browser keeps that URL in its history. Work-type filters and the portfolio queue stay in the tab and are not written to the hash.
+- `index.html` sends a content security policy that allows only the page's own files. `connect-src` is `'none'`.
+- This repository does not deploy. GitHub Pages is not enabled. The production build copies `hosting/_headers` to the build root unchanged.
+- `npm run check` is the typecheck, lint, unit tests, and production build. `npm run test:e2e` runs Playwright on Chromium, Firefox, and WebKit, on desktop profiles and phone-sized windows.
+- `.github/workflows/ci.yml` runs the check job, a dependency scan, a secret scan, and CodeQL on pull requests, including drafts.
 
 ## What it is
 
@@ -34,7 +70,7 @@ Invoices and payment status raise risk. They are not, by themselves, a financial
 
 What-if copies the current selections into a baseline and leaves that copy fixed. Changing one question scores the draft again. The page shows each score as baseline, current, and the change (current minus baseline), then the recommendation change, then the rules that were added, removed, or changed. It does not add the three scores together.
 
-Compare two scenarios uses the same difference. The left list is the baseline and the right list is the comparison. Both lists contain only the fictional workflows.
+Compare two scenarios uses the same difference. The left list is the baseline and the right list is the comparison. Both lists contain only the fictional workflows. On the start screen, three preset pairs open that view with the pair already selected. A one-line caption above the grid is built from the decision step each side actually fired. Changing either list away from a preset removes the caption. The three scores stay on their own rows.
 
 ## Checklist and download
 
@@ -54,7 +90,7 @@ If no set of three changes can move the recommendation, the page says so and lea
 
 ## Portfolio
 
-The portfolio holds at most four workflows. Add one from the fictional list on the portfolio screen, or add the selections currently on screen, including a what-if draft. The queue stays in the tab. Nothing is written to web storage. Each row shows the three scores and bands, the recommendation, the HOLD blockers that are active (a fired flag, and the risk line when risk is at or above the hold threshold), and a sequencing group. The group is the label of the precedence step that fired:
+The portfolio holds at most four workflows. Add one from the fictional list on the portfolio screen, or add the selections currently on screen, including a what-if draft. The queue stays in the tab. Nothing is written to web storage. When nothing is queued, the three sequencing groups are hidden. One line says nothing is queued yet, and Load a starter set of four queues Plimwort Salon, Quillbark Outfitters, Kettlewhim Pottery, and Buttonlark Homework Club, one for each recommendation. Each library button shows the work type and the family. Each row shows the three scores and bands, the recommendation, the HOLD blockers that are active (a fired flag, and the risk line when risk is at or above the hold threshold), and a sequencing group. The group is the label of the precedence step that fired:
 
 - `proceed-if-thresholds-met` and `pilot-if-thresholds-met` are **Pilot First**.
 - `prepare` is **Prepare Next**.
@@ -64,11 +100,11 @@ The page lists Pilot First, then Prepare Next, then Hold / Rescope. Inside a gro
 
 ## How scoring works
 
-How scoring works opens a reference read from `rubric.v1.json` and `PRECEDENCE_STEPS`. It shows the baselines, the band ranges, the proceed, pilot, and risk-hold thresholds, the unanswered and unrecognized readiness penalties, the five precedence steps in order with the sequencing group for each step, the hard-stop flag text, and every option's opportunity, readiness, and risk delta. A delta is the option effect multiplied by the question weight, which is what the scorer adds. Buttons switch the section, the question, and a filter for one score or for hard-stop options. There is no text field.
+How scoring works opens a reference read from `rubric.v1.json` and `PRECEDENCE_STEPS`. It shows the baselines, the band ranges, the proceed, pilot, and risk-hold thresholds, the unanswered and unrecognized readiness penalties, the five precedence steps in order with the sequencing group for each step, the hard-stop flag text, and every option's opportunity, readiness, and risk delta. A delta is the option effect multiplied by the question weight, which is what the scorer adds. Each ladder step uses a plain-language title, and the rule id is shown as secondary text. Buttons switch the section, the question, and a filter for one score or for hard-stop options. There is no text field. The start screen also has a How scoring works button that opens this reference on the Bands tab.
 
 ## Selection link
 
-Copy link to selections writes only rubric question and option ids into the URL hash, for example `#s1:frequency:many-per-day,information:ordinary+contact`. The page does not add a scenario name, a score, or any other field. The browser keeps that URL in its history. Nothing is written to web storage, and the page does not send the hash anywhere. Opening the link reads the hash locally, checks every id against `rubric.v1.json`, and ignores a token that is not in the rubric. A fragment that is not an `s1` selection hash, such as the skip link's `#content`, is ignored and does not change the selections on screen. A hash that starts with `s1` but does not match the selections grammar, including strings that look like markup, is rejected and the page shows a short notice that nothing was changed. The notice does not repeat the hash. A repeated question key is dropped in full, whichever copy comes first. Changing an answer, or choosing another workflow, replaces the current address so the hash is gone. Reloading that address starts from the landing page. A history entry that still contains a selection link can open those selections.
+The start screen lists the fictional workflows with a work-type filter. The chips are All plus five closed categories, each with a count. The filter stays in the tab. It is not written to the URL hash or to web storage. Copy link to selections writes only rubric question and option ids into the URL hash, for example `#s1:frequency:many-per-day,information:ordinary+contact`. The page does not add a scenario name, a score, a work type, or any other field. The browser keeps that URL in its history. Nothing is written to web storage, and the page does not send the hash anywhere. Opening the link reads the hash locally, checks every id against `rubric.v1.json`, and ignores a token that is not in the rubric. A fragment that is not an `s1` selection hash, such as the skip link's `#content`, is ignored and does not change the selections on screen. A hash that starts with `s1` but does not match the selections grammar, including strings that look like markup, is rejected and the page shows a short notice that nothing was changed. The notice does not repeat the hash. A repeated question key is dropped in full, whichever copy comes first. Changing an answer, or choosing another workflow, replaces the current address so the hash is gone. Reloading that address starts from the landing page. A history entry that still contains a selection link can open those selections.
 
 ## Load saved JSON
 

@@ -25,6 +25,11 @@ describe('rubric explorer catalog', () => {
     expect(catalog.pilot).toEqual(rubric.thresholds.pilot);
     expect(catalog.steps.map((step) => step.step)).toEqual([...PRECEDENCE_STEPS]);
     expect(catalog.steps.map((step) => step.index)).toEqual([1, 2, 3, 4, 5]);
+    expect(catalog.steps[0]?.heading).toBe('Sensitive or high-impact information → HOLD');
+    for (const step of catalog.steps) {
+      expect(step.heading.endsWith(`→ ${step.recommendation}`)).toBe(true);
+      expect(step.heading).not.toContain(step.step);
+    }
     expect(catalog.steps[2]?.detail).toContain(String(rubric.thresholds.proceed.opportunityMin));
     expect(catalog.steps[2]?.detail).toContain(String(rubric.thresholds.proceed.riskMax));
     expect(catalog.steps[1]?.detail).toContain(String(rubric.thresholds.riskHold));

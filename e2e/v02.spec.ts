@@ -169,7 +169,7 @@ test('opens the question behind a HOLD flag and clears it in what-if', async ({ 
 
 test('opens the question behind a risk hold', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Start with a blank workflow', exact: true }).click();
+  await page.getByRole('button', { name: 'Score my own workflow (start blank)', exact: true }).click();
   const singles = [
     'A few times a month',
     'Mostly judgment, different each time',

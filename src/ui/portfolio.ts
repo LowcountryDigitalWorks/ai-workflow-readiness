@@ -46,20 +46,33 @@ export function renderPortfolio(
     text: `${document.workflows.length} of ${document.limit} queued.`,
   }),
   );
-  for (const group of document.sequencing) {
-    const rows = document.workflows.filter((item) => item.sequencingGroup === group);
-    const block = el('section', {
-      className: 'portfolio-group',
-      attrs: { 'data-sequencing-group': group, 'aria-labelledby': groupHeadingId(group) },
-    },
-    el('h3', { text: group, attrs: { id: groupHeadingId(group) } }),
+  if (document.workflows.length === 0) {
+    section.append(
+      el('p', {
+        attrs: { id: 'portfolio-empty', role: 'status' },
+        text: 'Nothing queued yet. Add up to four fictional workflows below to see how they sequence.',
+      }),
+      el('button', {
+        text: 'Load a starter set of four',
+        attrs: { type: 'button', id: 'portfolio-starter', 'data-action': 'portfolio-starter' },
+      }),
     );
-    if (rows.length === 0) {
-      block.append(el('p', { text: 'None queued.' }));
-    } else {
-      block.append(el('div', { className: 'portfolio-grid' }, ...rows.map((row) => workflowCard(rubric, row))));
+  } else {
+    for (const group of document.sequencing) {
+      const rows = document.workflows.filter((item) => item.sequencingGroup === group);
+      const block = el('section', {
+        className: 'portfolio-group',
+        attrs: { 'data-sequencing-group': group, 'aria-labelledby': groupHeadingId(group) },
+      },
+      el('h3', { text: group, attrs: { id: groupHeadingId(group) } }),
+      );
+      if (rows.length === 0) {
+        block.append(el('p', { text: 'None queued.' }));
+      } else {
+        block.append(el('div', { className: 'portfolio-grid' }, ...rows.map((row) => workflowCard(rubric, row))));
+      }
+      section.append(block);
     }
-    section.append(block);
   }
   const downloads = el('div', { className: 'nav' },
     downloadButton('Download portfolio Markdown', 'download-portfolio-md'),
@@ -82,6 +95,8 @@ export function renderPortfolio(
         },
       },
       el('span', { className: 'scenario-business', text: choice.scenario.business }),
+      el('span', { className: 'scenario-work', text: choice.scenario.workType }),
+      el('span', { className: 'scenario-family', text: choice.scenario.family }),
       el('span', { className: 'scenario-title', text: addLabel(choice) }));
       if (choice.admission !== 'ok') button.disabled = true;
       return el('li', {}, button);

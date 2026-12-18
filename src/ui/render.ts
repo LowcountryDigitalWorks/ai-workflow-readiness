@@ -7,7 +7,19 @@ import { completionCounts, nextUnansweredIndex } from '../plan/progress';
 import { summaryLines, traceAmount } from '../plan/summary';
 import type { Rubric, RubricCriterion, ScoreName } from '../rubric/types';
 import { SCORE_NAMES } from '../rubric/types';
-import { scenarioById, type Scenario } from '../scenarios/scenarios';
+import { compareLessonCaption } from '../plan/lesson';
+import { explorerCatalog } from '../plan/explorer';
+import {
+  COMPARE_PRESETS,
+  comparePresetFor,
+  scenarioById,
+  scenariosForWorkType,
+  WORK_TYPES,
+  workTypeCounts,
+  workTypeSlug,
+  type Scenario,
+  type WorkTypeFilter,
+} from '../scenarios/scenarios';
 import { el } from './dom';
 import { queueButton } from './portfolio';
 import { changedCriterionIds, type AnswerMap, type CompareState, type QuestionState, type QueueState, type ResultState, type WhatIfState, type WorkflowSource } from './state';
@@ -375,41 +387,143 @@ function decisionJumps(rubric: Rubric, evaluation: Evaluation, scenarioId: strin
   return block ? [block] : [];
 }
 
-export function renderStart(main: HTMLElement, rubric: Rubric, scenarios: readonly Scenario[]): void {
+export function renderStart(
+  main: HTMLElement,
+  rubric: Rubric,
+  scenarios: readonly Scenario[],
+  filter: WorkTypeFilter,
+): void {
+  const shown = scenariosForWorkType(scenarios, filter);
+  const counts = workTypeCounts(scenarios);
+  const questionCount = rubric.criteria.length;
   main.append(
-    el('h2', { text: 'Choose a fictional workflow' }),
-    el('p', {
-      text: 'Pick a made-up example, or start blank and answer each question yourself. You can compare two examples, queue up to four in the portfolio, or open How scoring works. This page does not review a real business, write answers to web storage, or call a model.',
-    }),
-    el('p', {
-      text: 'Use Tab to move, the arrow keys or Space to select, and Enter to continue.',
-    }),
-    el('ol', { className: 'scenario-list' }, ...scenarios.map((scenario) => {
-      const button = el('button', {
-        className: 'scenario',
-        attrs: { type: 'button', 'data-action': 'scenario', 'data-scenario-id': scenario.id },
+    el('section', {
+      className: 'why-scores',
+      attrs: { 'aria-labelledby': 'why-scores-title' },
+    },
+    el('h2', { text: 'Why three scores', attrs: { id: 'why-scores-title' } }),
+    el('p', { text: 'Kept separate, never blended.' }),
+    el('div', { className: 'scores score-copy' }, ...SCORE_NAMES.map((score) => {
+      const copy = rubric.scoreCopy[score];
+      return el('article', {
+        className: 'score-card',
+        attrs: { 'data-score-copy': score, 'aria-labelledby': `why-${score}` },
       },
-      el('span', { className: 'scenario-business', text: scenario.business }),
-      el('span', { className: 'scenario-family', text: scenario.family }),
-      el('span', { className: 'scenario-title', text: scenario.title }));
-      return el('li', {}, button);
+      el('h3', { text: copy.title, attrs: { id: `why-${score}` } }),
+      el('p', { text: copy.summary }));
     })),
     el('button', {
-      className: 'secondary',
-      text: 'Compare two scenarios',
-      attrs: { type: 'button', 'data-action': 'compare' },
-    }),
-    el('button', {
       className: 'text-button',
-      text: 'Start with a blank workflow',
-      attrs: { type: 'button', 'data-action': 'blank' },
+      text: 'How scoring works',
+      attrs: { type: 'button', id: 'why-scoring', 'data-action': 'explorer-bands' },
     }),
-    loadJsonControl(),
+    ),
+    el('h2', { text: 'Choose a fictional workflow' }),
+    el('p', {
+      text: 'Pick a made-up example, or start blank and answer each question yourself. This page does not review a real business, write answers to web storage, or call a model.',
+    }),
+    el('div', { className: 'entry-actions' },
+      el('button', {
+        text: 'Try a sample workflow',
+        attrs: { type: 'button', id: 'try-sample', 'data-action': 'focus-samples' },
+      }),
+      el('button', {
+        className: 'secondary',
+        text: 'Score my own workflow (start blank)',
+        attrs: { type: 'button', id: 'start-blank', 'data-action': 'blank' },
+      }),
+    ),
+    el('p', {
+      className: 'steps-line',
+      text: `1. Choose a sample or start blank → 2. Answer ${questionCount} selection questions → 3. Read three scores and a recommendation.`,
+    }),
     el('p', {
       className: 'fine',
-      text: `Rubric ${rubric.version}. ${rubric.criteria.length} questions. ${scenarios.length} fictional workflows. Scores stay separate.`,
+      text: 'Use Tab to move, the arrow keys or Space to select, and Enter to continue.',
+    }),
+    el('div', { className: 'nav' },
+      el('button', {
+        className: 'secondary',
+        text: 'Compare two scenarios',
+        attrs: { type: 'button', 'data-action': 'compare' },
+      }),
+    ),
+    loadJsonControl(),
+    el('section', {
+      className: 'compare-presets',
+      attrs: { 'aria-labelledby': 'compare-presets-title' },
+    },
+    el('h3', { text: 'See why the scores stay separate', attrs: { id: 'compare-presets-title' } }),
+    el('div', { className: 'preset-list' }, ...COMPARE_PRESETS.map((preset) => el('button', {
+      className: 'secondary',
+      text: preset.label,
+      attrs: {
+        type: 'button',
+        id: `compare-preset-${preset.id}`,
+        'data-action': 'compare-preset',
+        'data-preset-id': preset.id,
+      },
+    }))),
+    ),
+    el('div', {
+      className: 'filter-row',
+      attrs: { role: 'group', 'aria-label': 'Work type' },
+    },
+    filterChip('All', scenarios.length, 'all', filter === 'all'),
+    ...WORK_TYPES.map((type) => filterChip(type, counts[type], type, filter === type)),
+    ),
+    el('p', {
+      className: 'fine',
+      attrs: { id: 'scenario-count', role: 'status' },
+      text: `Showing ${shown.length} of ${scenarios.length}`,
     }),
   );
+  if (shown.length === 0) {
+    main.append(el('p', {
+      attrs: { id: 'scenario-empty', tabindex: '-1' },
+      text: 'No sample workflow matches this work type.',
+    }));
+  } else {
+    main.append(el('ol', {
+      className: 'scenario-list',
+      attrs: { id: 'scenario-list' },
+    }, ...shown.map((scenario) => scenarioCard(scenario))));
+  }
+  main.append(el('p', {
+    className: 'fine',
+    text: `Rubric ${rubric.version}. ${questionCount} questions. ${scenarios.length} fictional workflows. Scores stay separate.`,
+  }));
+}
+
+function filterChip(label: string, count: number, value: WorkTypeFilter, pressed: boolean): HTMLButtonElement {
+  return el('button', {
+    className: 'secondary',
+    text: `${label} (${count})`,
+    attrs: {
+      type: 'button',
+      id: `work-filter-${workTypeSlug(value)}`,
+      'data-action': 'filter-work',
+      'data-work-type': value,
+      'aria-pressed': pressed ? 'true' : 'false',
+    },
+  });
+}
+
+function scenarioCard(scenario: Scenario): HTMLElement {
+  const button = el('button', {
+    className: 'scenario',
+    attrs: {
+      type: 'button',
+      'data-action': 'scenario',
+      'data-scenario-id': scenario.id,
+      'data-work-type': scenario.workType,
+    },
+  },
+  el('span', { className: 'scenario-business', text: scenario.business }),
+  el('span', { className: 'scenario-work', text: scenario.workType }),
+  el('span', { className: 'scenario-family', text: scenario.family }),
+  el('span', { className: 'scenario-title', text: scenario.title }));
+  return el('li', {}, button);
 }
 
 export function renderQuestions(main: HTMLElement, rubric: Rubric, state: QuestionState, queue: QueueState): void {
@@ -951,6 +1065,21 @@ export function renderCompare(main: HTMLElement, rubric: Rubric, scenarios: read
     const comparison = compareEvaluations(baseline, current);
     const leftCopy = rubric.recommendationCopy[baseline.recommendation];
     const rightCopy = rubric.recommendationCopy[current.recommendation];
+    if (comparePresetFor(state.leftId, state.rightId)) {
+      const catalog = explorerCatalog(rubric);
+      const leftStep = catalog.steps.find((step) => step.step === baseline.decision.step);
+      const rightStep = catalog.steps.find((step) => step.step === current.decision.step);
+      if (leftStep && rightStep) {
+        screen.append(el('p', {
+          className: 'lesson',
+          attrs: { id: 'compare-lesson' },
+          text: compareLessonCaption(
+            { business: left.business, step: leftStep },
+            { business: right.business, step: rightStep },
+          ),
+        }));
+      }
+    }
     screen.append(
       el('div', { className: 'compare-grid' },
         el('section', { className: 'side', attrs: { 'data-side': 'baseline', 'aria-labelledby': 'side-baseline-title' } },

@@ -13,7 +13,15 @@ import {
 } from '../plan/portfolio';
 import { summaryDocument, summaryJson, summaryMarkdown, type SummaryDocument } from '../plan/summary';
 import type { Rubric, RubricCriterion } from '../rubric/types';
-import { scenarioById, type Scenario } from '../scenarios/scenarios';
+import {
+  comparePresetById,
+  parseWorkTypeFilter,
+  scenarioById,
+  STARTER_SET_IDS,
+  workTypeSlug,
+  type Scenario,
+  type WorkTypeFilter,
+} from '../scenarios/scenarios';
 import { decodeSelections, encodeSelections } from '../share/hash';
 import { IMPORT_NOTICES, importSelections, MAX_IMPORT_BYTES } from '../share/import';
 import { downloadText } from './download';
@@ -51,6 +59,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   let explorerTab: ExplorerTab = 'bands';
   let explorerFocus: ExplorerFocus = 'all';
   let explorerQuestion = rubric.criteria[0]?.id ?? '';
+  let workFilter: WorkTypeFilter = 'all';
   let loadToken = 0;
 
   const initial = decodeSelections(rubric, window.location.hash);
@@ -70,6 +79,10 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       el('p', {
         className: 'lede',
         text: 'Three separate scores for each workflow: opportunity, readiness, and risk. They are never blended into one number.',
+      }),
+      el('p', {
+        className: 'purpose',
+        text: 'See whether a repeated small-business task is a good candidate for AI or automation help, and what to put in place first.',
       }),
       el('div', { className: 'header-actions no-print' },
         el('button', {
@@ -115,7 +128,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
         criterionId: explorerQuestion,
       });
     }
-    if (state.screen === 'start') renderStart(main, rubric, scenarios);
+    if (state.screen === 'start') renderStart(main, rubric, scenarios, workFilter);
     if (state.screen === 'questions') renderQuestions(main, rubric, state, queueFor(state.answers));
     if (state.screen === 'results') renderResults(main, rubric, state, queueFor(state.answers));
     if (state.screen === 'what-if') renderWhatIf(main, rubric, state, queueFor(state.draft));
@@ -188,9 +201,31 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       go({ screen: 'questions', scenarioId: null, answers: {}, step: 0 }, 'step');
       return;
     }
+    if (action === 'focus-samples') {
+      const target = document.querySelector('#scenario-list button, #scenario-empty');
+      if (target instanceof HTMLElement) target.focus();
+      return;
+    }
+    if (action === 'filter-work') {
+      const next = parseWorkTypeFilter(button.dataset.workType ?? '');
+      if (!next) return;
+      workFilter = next;
+      show(state, null, `#work-filter-${workTypeSlug(next)}`, note);
+      return;
+    }
     if (action === 'compare') {
       const scenarioId = state.screen === 'results' ? state.scenarioId : null;
       go(compareFrom(scenarios, scenarioId), null, '#compare-title');
+      return;
+    }
+    if (action === 'compare-preset') {
+      const preset = comparePresetById(button.dataset.presetId ?? '');
+      if (!preset || !scenarioById(preset.leftId) || !scenarioById(preset.rightId)) return;
+      go({
+        screen: 'compare',
+        leftId: preset.leftId,
+        rightId: preset.rightId,
+      }, null, '#compare-lesson');
       return;
     }
     if (action === 'back' && state.screen === 'questions' && state.step > 0) {
@@ -398,6 +433,12 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       show(state, null, explorerOpen ? '#explorer-title' : '#explorer-toggle', note);
       return;
     }
+    if (action === 'explorer-bands') {
+      explorerOpen = true;
+      explorerTab = 'bands';
+      show(state, null, '#explorer-title', note);
+      return;
+    }
     if (action === 'explorer-tab') {
       const tab = button.dataset.tab;
       if (!isExplorerTab(tab)) return;
@@ -426,6 +467,23 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     }
     if (action === 'open-portfolio') {
       go({ screen: 'portfolio' }, null, '#portfolio-title');
+      return;
+    }
+    if (action === 'portfolio-starter') {
+      if (portfolio.length !== 0) return;
+      const sources = STARTER_SET_IDS.map((id) => scenarioById(id));
+      if (sources.some((scenario) => scenario === undefined)) return;
+      portfolio = sources.flatMap((scenario) => {
+        if (!scenario) return [];
+        portfolioSeq += 1;
+        return [{
+          id: `pf-${portfolioSeq}`,
+          label: scenario.business,
+          scenarioId: scenario.id,
+          answers: copyAnswers(scenario.answers),
+        }];
+      });
+      show({ screen: 'portfolio' }, null, '#portfolio-title', 'Starter set loaded. Four fictional workflows are queued.');
       return;
     }
     if (action === 'add-portfolio') {
