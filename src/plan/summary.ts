@@ -10,6 +10,7 @@ export interface SelectionLine {
   criterionId: string;
   prompt: string;
   labels: string[];
+  optionIds: string[];
 }
 
 export interface ScoreLine {
@@ -92,9 +93,14 @@ export function summaryLines(rubric: Rubric, result: Evaluation): string[] {
 export function selectionLines(rubric: Rubric, answers: Answers): SelectionLine[] {
   return rubric.criteria.map((criterion) => {
     const value = answers[criterion.id];
-    const ids = typeof value === 'string' ? [value] : Array.isArray(value) ? value : [];
-    const labels = criterion.options.filter((option) => ids.includes(option.id)).map((option) => option.label);
-    return { criterionId: criterion.id, prompt: criterion.prompt, labels };
+    const ids = typeof value === 'string' ? [value] : Array.isArray(value) ? value.filter((id) => typeof id === 'string') : [];
+    const known = criterion.options.filter((option) => ids.includes(option.id));
+    return {
+      criterionId: criterion.id,
+      prompt: criterion.prompt,
+      labels: known.map((option) => option.label),
+      optionIds: known.map((option) => option.id),
+    };
   });
 }
 

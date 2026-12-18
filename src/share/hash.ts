@@ -13,7 +13,7 @@ export const HASH_NOTICES = {
 } as const;
 
 export interface HashRead {
-  status: 'empty' | 'rejected' | 'applied';
+  status: 'empty' | 'ignored' | 'rejected' | 'applied';
   answers: Record<string, string | string[]>;
   notice: string | null;
   skipped: number;
@@ -32,8 +32,10 @@ export function encodeSelections(rubric: Rubric, answers: Answers): string {
 }
 
 /**
- * Reads a selections hash. Malformed text, including injection-shaped fragments,
- * is rejected as a whole. Unknown ids are skipped and do not change other pairs.
+ * Reads a selections hash. Fragments that are not an s1 selection hash, including
+ * in-page anchors such as #content, are ignored. Malformed s1 text, including
+ * injection-shaped fragments, is rejected as a whole. Unknown ids are skipped.
+ * A question key that appears more than once is dropped in full, in either order.
  */
 export function decodeSelections(rubric: Rubric, raw: string): HashRead {
   const text = normalizeHash(raw);
@@ -43,6 +45,9 @@ export function decodeSelections(rubric: Rubric, raw: string): HashRead {
   if (text.length === 0) {
     return { status: 'empty', answers: {}, notice: null, skipped: 0 };
   }
+  if (text !== 's1' && !text.startsWith('s1:')) {
+    return { status: 'ignored', answers: {}, notice: null, skipped: 0 };
+  }
   if (text === 's1') {
     return { status: 'applied', answers: {}, notice: null, skipped: 0 };
   }
@@ -51,26 +56,45 @@ export function decodeSelections(rubric: Rubric, raw: string): HashRead {
   }
   const body = text.slice(3);
   const pairs = body.split(',');
-  const answers: Record<string, string | string[]> = {};
-  const seen = new Set<string>();
-  let skipped = 0;
+  const parsed: Array<{ criterionId: string; optionIds: string[] }> = [];
   for (const pair of pairs) {
     const colon = pair.indexOf(':');
-    const criterionId = pair.slice(0, colon);
-    const optionPart = pair.slice(colon + 1);
-    const optionIds = optionPart.split('+');
-    if (seen.has(criterionId) || new Set(optionIds).size !== optionIds.length) {
+    parsed.push({
+      criterionId: pair.slice(0, colon),
+      optionIds: pair.slice(colon + 1).split('+'),
+    });
+  }
+  const counts = new Map<string, number>();
+  for (const pair of parsed) {
+    counts.set(pair.criterionId, (counts.get(pair.criterionId) ?? 0) + 1);
+  }
+  const answers: Record<string, string | string[]> = {};
+  const rejectedKeys = new Set<string>();
+  let skipped = 0;
+  for (const pair of parsed) {
+    if ((counts.get(pair.criterionId) ?? 0) > 1) {
+      if (!rejectedKeys.has(pair.criterionId)) {
+        rejectedKeys.add(pair.criterionId);
+        skipped += 1;
+      }
+      continue;
+    }
+    if (new Set(pair.optionIds).size !== pair.optionIds.length) {
       skipped += 1;
       continue;
     }
-    seen.add(criterionId);
-    const criterion = rubric.criteria.find((item) => item.id === criterionId);
-    if (!criterion || !legalOptions(criterion, optionIds)) {
+    const criterion = rubric.criteria.find((item) => item.id === pair.criterionId);
+    if (!criterion || !legalOptions(criterion, pair.optionIds)) {
       skipped += 1;
       continue;
     }
-    const ordered = criterion.options.map((option) => option.id).filter((id) => optionIds.includes(id));
-    answers[criterion.id] = criterion.input === 'single' ? ordered[0] ?? '' : ordered;
+    const ordered = criterion.options.map((option) => option.id).filter((id) => pair.optionIds.includes(id));
+    const first = ordered[0];
+    if (!first) {
+      skipped += 1;
+      continue;
+    }
+    answers[criterion.id] = criterion.input === 'single' ? first : ordered;
   }
   if (Object.keys(answers).length === 0) {
     return { status: 'rejected', answers: {}, notice: HASH_NOTICES.mismatch, skipped };

@@ -4,6 +4,8 @@ import type { Answers, Rubric, RubricCriterion } from '../rubric/types';
 
 export type AnswerMap = Record<string, string | string[]>;
 
+export type WorkflowSource = 'shared' | 'shared-edited' | 'loaded';
+
 export interface StartState {
   screen: 'start';
 }
@@ -11,7 +13,7 @@ export interface StartState {
 export interface QuestionState {
   screen: 'questions';
   scenarioId: string | null;
-  source?: 'shared';
+  source?: WorkflowSource;
   answers: AnswerMap;
   step: number;
 }
@@ -19,14 +21,14 @@ export interface QuestionState {
 export interface ResultState {
   screen: 'results';
   scenarioId: string | null;
-  source?: 'shared';
+  source?: WorkflowSource;
   answers: AnswerMap;
 }
 
 export interface WhatIfState {
   screen: 'what-if';
   scenarioId: string | null;
-  source?: 'shared';
+  source?: WorkflowSource;
   baseline: AnswerMap;
   draft: AnswerMap;
   criterionId: string;

@@ -10,7 +10,7 @@ import { SCORE_NAMES } from '../rubric/types';
 import { scenarioById, type Scenario } from '../scenarios/scenarios';
 import { el } from './dom';
 import { queueButton } from './portfolio';
-import { changedCriterionIds, type AnswerMap, type CompareState, type QuestionState, type QueueState, type ResultState, type WhatIfState } from './state';
+import { changedCriterionIds, type AnswerMap, type CompareState, type QuestionState, type QueueState, type ResultState, type WhatIfState, type WorkflowSource } from './state';
 
 const TRACE_LABEL: Record<TraceEntry['kind'], string> = {
   baseline: 'Starting point',
@@ -33,9 +33,18 @@ export function workflowName(scenarioId: string | null): string {
   return scenarioById(scenarioId ?? '')?.business ?? 'Blank workflow';
 }
 
-export function selectionHeading(scenarioId: string | null, source: 'shared' | undefined): string {
+export function selectionHeading(scenarioId: string | null, source: WorkflowSource | undefined): string {
+  if (source === 'shared-edited') return 'Edited shared workflow';
+  if (source === 'loaded') return 'Loaded selections';
   if (source === 'shared') return 'Shared selections';
   return workflowName(scenarioId);
+}
+
+function sourceEyebrow(source: WorkflowSource | undefined, scenario: Scenario | undefined): string {
+  if (source === 'loaded') return 'Selections from a local file';
+  if (source === 'shared' || source === 'shared-edited') return 'Selections from this link';
+  if (scenario) return `Fictional example · ${scenario.family}`;
+  return 'Your selections';
 }
 
 function localDateStamp(): string {
@@ -80,6 +89,29 @@ function completionBlock(rubric: Rubric, answers: AnswerMap, afterIndex: number)
   );
 }
 
+export function loadJsonControl(): HTMLElement {
+  return el('div', { className: 'share-box' },
+    el('button', {
+      className: 'secondary',
+      text: 'Load saved JSON',
+      attrs: { type: 'button', id: 'load-json', 'data-action': 'load-json' },
+    }),
+    el('input', {
+      attrs: {
+        id: 'load-json-file',
+        type: 'file',
+        accept: '.json,application/json',
+        hidden: '',
+        tabindex: '-1',
+      },
+    }),
+    el('p', {
+      className: 'fine',
+      text: 'Reads a JSON summary in this tab. The file is not uploaded.',
+    }),
+  );
+}
+
 export function shareBox(): HTMLElement {
   return el('div', { className: 'share-box' },
     el('button', {
@@ -90,7 +122,7 @@ export function shareBox(): HTMLElement {
     el('p', {
       className: 'fine',
       attrs: { id: 'share-note' },
-      text: 'This link only encodes multiple-choice selections on this device.',
+      text: 'This link encodes these selections in the URL. The browser keeps that address in its history. Nothing is written to web storage or sent over the network.',
     }),
     el('p', { className: 'hint', attrs: { id: 'share-status', role: 'status' } }),
   );
@@ -111,6 +143,7 @@ function pathPanel(rubric: Rubric, answers: AnswerMap): HTMLElement {
       id: 'path-forward',
       'data-path-mode': path.mode,
       'data-low-risk': path.lowRisk ? 'true' : 'false',
+      'data-step-count': String(path.steps.length),
       'aria-labelledby': 'path-title',
     },
   });
@@ -134,7 +167,7 @@ function pathPanel(rubric: Rubric, answers: AnswerMap): HTMLElement {
     );
     return section;
   }
-  section.append(el('h2', { text: 'Fastest path forward', attrs: { id: 'path-title' } }));
+  section.append(el('h2', { text: 'Smallest set of changes', attrs: { id: 'path-title' } }));
   if (path.mode === 'blocked' || path.steps.length === 0 || !path.target) {
     section.append(el('p', {
       attrs: { id: 'path-empty' },
@@ -142,11 +175,18 @@ function pathPanel(rubric: Rubric, answers: AnswerMap): HTMLElement {
     }));
     return section;
   }
-  const noun = path.steps.length === 1 ? 'change' : 'changes';
+  const together = path.steps.length === 1
+    ? `This selection change is the smallest set that moves ${path.recommendation} to ${path.target}. Each score stays on its own row. Select the step to preview that one change.`
+    : `These ${path.steps.length} selection changes act together. They are the smallest set that moves ${path.recommendation} to ${path.target}. Each score stays on its own row. Preview one step to see that change alone, or preview all steps to apply the whole set and see the combined score changes and rule differences.`;
+  section.append(el('p', { text: together }));
+  if (path.steps.length >= 2) {
+    section.append(el('button', {
+      className: 'secondary',
+      text: 'Preview all steps',
+      attrs: { type: 'button', id: 'preview-all-steps', 'data-action': 'preview-all-steps' },
+    }));
+  }
   section.append(
-    el('p', {
-      text: `These ${path.steps.length} selection ${noun} are the smallest set that moves ${path.recommendation} to ${path.target}. Each score stays on its own row. Select a step to preview that one change.`,
-    }),
     el('ol', { attrs: { id: 'path-steps' } }, ...path.steps.map((step) => pathStep(rubric, step))),
   );
   return section;
@@ -339,7 +379,7 @@ export function renderStart(main: HTMLElement, rubric: Rubric, scenarios: readon
   main.append(
     el('h2', { text: 'Choose a fictional workflow' }),
     el('p', {
-      text: 'Pick a made-up example, or start blank and answer each question yourself. You can compare two examples, queue up to four in the portfolio, or open How scoring works. This page does not review a real business, store answers, or call a model.',
+      text: 'Pick a made-up example, or start blank and answer each question yourself. You can compare two examples, queue up to four in the portfolio, or open How scoring works. This page does not review a real business, write answers to web storage, or call a model.',
     }),
     el('p', {
       text: 'Use Tab to move, the arrow keys or Space to select, and Enter to continue.',
@@ -364,6 +404,7 @@ export function renderStart(main: HTMLElement, rubric: Rubric, scenarios: readon
       text: 'Start with a blank workflow',
       attrs: { type: 'button', 'data-action': 'blank' },
     }),
+    loadJsonControl(),
     el('p', {
       className: 'fine',
       text: `Rubric ${rubric.version}. ${rubric.criteria.length} questions. ${scenarios.length} fictional workflows. Scores stay separate.`,
@@ -376,16 +417,11 @@ export function renderQuestions(main: HTMLElement, rubric: Rubric, state: Questi
   if (!criterion) return;
   const scenario = state.scenarioId ? scenarioById(state.scenarioId) : undefined;
   const heading = selectionHeading(state.scenarioId, state.source);
-  const eyebrow = state.source === 'shared'
-    ? 'Selections from this link'
-    : scenario
-      ? `Fictional example · ${scenario.family}`
-      : 'Your selections';
   const intro: Node[] = [
-    el('p', { className: 'eyebrow', text: eyebrow }),
+    el('p', { className: 'eyebrow', text: sourceEyebrow(state.source, scenario) }),
     el('h2', { text: heading, attrs: { id: 'step-title', tabindex: '-1' } }),
   ];
-  if (scenario && state.source !== 'shared') intro.push(el('p', { text: scenario.summary }));
+  if (scenario && !state.source) intro.push(el('p', { text: scenario.summary }));
   const last = state.step + 1 === rubric.criteria.length;
   const progressLabel = `Question ${state.step + 1} of ${rubric.criteria.length}`;
   const nav = el('div', { className: 'nav nav-sticky' });
@@ -615,11 +651,7 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
   const result = evaluate(rubric, state.answers);
   const copy = rubric.recommendationCopy[result.recommendation];
   const checklist = checklistFor(rubric, state.answers, result);
-  const eyebrow = state.source === 'shared'
-    ? 'Selections from this link'
-    : scenario
-      ? `Fictional example · ${scenario.family}`
-      : 'Your selections';
+  const eyebrow = sourceEyebrow(state.source, scenario);
   const counts = completionCounts(rubric, state.answers);
   const completion = counts.blank > 0 ? completionBlock(rubric, state.answers, -1) : null;
   const screen = el('div', { className: 'screen-results' },
@@ -676,6 +708,7 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
       }),
     ),
     shareBox(),
+    loadJsonControl(),
   );
   main.append(renderPrintSheet(rubric, name, result, state.answers, null), screen);
 }

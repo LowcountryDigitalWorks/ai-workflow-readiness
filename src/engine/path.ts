@@ -33,8 +33,29 @@ export interface PathForward {
  * already applied by evaluate; this function does not blend the three scores
  * and does not reorder PRECEDENCE_STEPS.
  */
+/**
+ * Keeps string answers and arrays of strings. Anything else is dropped so a
+ * non-iterable programmatic value cannot throw while the path is copied.
+ */
+function copyStringAnswers(answers: Answers): Answers {
+  const next: Record<string, string | string[]> = {};
+  if (typeof answers !== 'object' || answers === null || Array.isArray(answers)) return next;
+  const record = answers as unknown as Record<string, unknown>;
+  for (const [key, value] of Object.entries(record)) {
+    if (typeof value === 'string') {
+      next[key] = value;
+      continue;
+    }
+    if (Array.isArray(value) && value.every((item): item is string => typeof item === 'string')) {
+      next[key] = [...value];
+    }
+  }
+  return next;
+}
+
 export function pathForward(rubric: Rubric, answers: Answers): PathForward {
-  const current = evaluate(rubric, answers);
+  const safe = copyStringAnswers(answers);
+  const current = evaluate(rubric, safe);
   if (current.recommendation === 'PROCEED') {
     const lowRisk = current.risk.band === 'low';
     return {
@@ -43,17 +64,17 @@ export function pathForward(rubric: Rubric, answers: Answers): PathForward {
       target: null,
       lowRisk,
       steps: [],
-      guardrails: guardrailsFor(rubric, answers, current),
+      guardrails: guardrailsFor(rubric, safe, current),
     };
   }
 
-  const groups = selectionMoveGroups(rubric, answers);
+  const groups = selectionMoveGroups(rubric, safe);
   const chosen: SelectionMove[] = [];
   const holder: { best: { moves: SelectionMove[]; evaluation: Evaluation; signature: string } | null } = { best: null };
 
   const consider = (): void => {
     const moves = chosen.map((move) => ({ criterionId: move.criterionId, to: move.to }));
-    const evaluation = evaluate(rubric, applySelectionMoves(rubric, answers, moves));
+    const evaluation = evaluate(rubric, applySelectionMoves(rubric, safe, moves));
     if (RANK[evaluation.recommendation] <= RANK[current.recommendation]) return;
     const signature = moves.map((move) => `${move.criterionId}=${move.to.join('+')}`).join('|');
     const previous = holder.best;
@@ -98,8 +119,8 @@ export function pathForward(rubric: Rubric, answers: Answers): PathForward {
   const found = holder.best;
   const steps = [...found.moves]
     .sort((left, right) => {
-      const leftEval = evaluate(rubric, applySelectionMoves(rubric, answers, [left]));
-      const rightEval = evaluate(rubric, applySelectionMoves(rubric, answers, [right]));
+      const leftEval = evaluate(rubric, applySelectionMoves(rubric, safe, [left]));
+      const rightEval = evaluate(rubric, applySelectionMoves(rubric, safe, [right]));
       const diff = compareOutcome(leftEval, rightEval);
       if (diff !== 0) return -diff;
       const leftKey = `${left.criterionId}=${left.to.join('+')}`;
@@ -108,7 +129,7 @@ export function pathForward(rubric: Rubric, answers: Answers): PathForward {
     })
     .map((move) => ({
       criterionId: move.criterionId,
-      from: selectedOptionIds(rubric, answers, move.criterionId),
+      from: selectedOptionIds(rubric, safe, move.criterionId),
       to: move.to,
     }));
 
@@ -166,7 +187,7 @@ export function holdStepNote(rubric: Rubric, step: PathStep): string | null {
 }
 
 export function applyPathSteps(rubric: Rubric, answers: Answers, steps: readonly PathStep[]): Answers {
-  return applySelectionMoves(rubric, answers, steps.map((step) => ({
+  return applySelectionMoves(rubric, copyStringAnswers(answers), steps.map((step) => ({
     criterionId: step.criterionId,
     to: step.to,
   })));

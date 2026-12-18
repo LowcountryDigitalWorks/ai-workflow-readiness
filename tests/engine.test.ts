@@ -359,6 +359,23 @@ describe('unknown, empty, and boundary inputs', () => {
     expect(result.recommendation).toBe('PREPARE');
   });
 
+  it('rejects a multi-select that mixes Not sure with another option', () => {
+    const base = scenario('kettlewhim-pottery');
+    const forward = evaluate(rubric, { ...base, information: ['ordinary', 'not-sure'] });
+    const backward = evaluate(rubric, { ...base, information: ['not-sure', 'ordinary'] });
+    expect(forward.opportunity).toEqual(backward.opportunity);
+    expect(forward.readiness).toEqual(backward.readiness);
+    expect(forward.risk).toEqual(backward.risk);
+    expect(forward.recommendation).toEqual(backward.recommendation);
+    const informationTrace = forward.trace.filter((entry) => entry.criterionId === 'information');
+    expect(informationTrace.some((entry) => entry.kind === 'selection' || entry.kind === 'unknown')).toBe(false);
+    expect(informationTrace.some((entry) => entry.kind === 'unrecognized' && entry.optionId === '(mixed unknown)')).toBe(true);
+    const ordinary = evaluate(rubric, { ...base, information: ['ordinary'] });
+    const unsure = evaluate(rubric, { ...base, information: ['not-sure'] });
+    expect(forward.risk.score).not.toBe(ordinary.risk.score);
+    expect(forward.readiness.score).not.toBe(unsure.readiness.score);
+  });
+
   it('traces an unrecognized option instead of dropping it', () => {
     const result = evaluate(rubric, { frequency: 'no-such-option' });
     expect(result.trace.some((entry) => entry.kind === 'unrecognized' && entry.why.includes('no-such-option'))).toBe(true);

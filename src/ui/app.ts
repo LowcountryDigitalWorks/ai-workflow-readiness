@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { answersMatch, evaluate } from '../engine';
+import { answersMatch, applyPathSteps, evaluate, pathForward } from '../engine';
 import { completionCounts, nextUnansweredIndex } from '../plan/progress';
 import { explorerCatalog, EXPLORER_FOCUSES, EXPLORER_TABS, type ExplorerFocus, type ExplorerTab } from '../plan/explorer';
 import {
@@ -15,6 +15,7 @@ import { summaryDocument, summaryJson, summaryMarkdown, type SummaryDocument } f
 import type { Rubric, RubricCriterion } from '../rubric/types';
 import { scenarioById, type Scenario } from '../scenarios/scenarios';
 import { decodeSelections, encodeSelections } from '../share/hash';
+import { IMPORT_NOTICES, importSelections, MAX_IMPORT_BYTES } from '../share/import';
 import { downloadText } from './download';
 import { el } from './dom';
 import { renderExplorer } from './explorer';
@@ -29,12 +30,13 @@ import {
   type AppState,
   type CompareState,
   type QueueState,
+  type WorkflowSource,
 } from './state';
 
 type FocusTarget = 'step' | 'results' | 'question' | null;
 
 interface QueuedWorkflow extends PortfolioSource {
-  source?: 'shared';
+  source?: WorkflowSource;
 }
 
 export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Scenario[]): void {
@@ -49,12 +51,13 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   let explorerTab: ExplorerTab = 'bands';
   let explorerFocus: ExplorerFocus = 'all';
   let explorerQuestion = rubric.criteria[0]?.id ?? '';
+  let loadToken = 0;
 
   const initial = decodeSelections(rubric, window.location.hash);
   if (initial.status === 'applied') {
     state = { screen: 'results', scenarioId: null, source: 'shared', answers: initial.answers };
     banner = initial.notice;
-  } else if (initial.notice) {
+  } else if (initial.status === 'rejected') {
     banner = initial.notice;
   }
 
@@ -128,7 +131,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     }
     const footer = el('footer', { className: 'site-footer' }, el('div', { className: 'wrap' },
       el('p', {
-        text: 'Fictional scenarios. Educational output, not professional, legal, or compliance advice. The portfolio and selections stay in this tab and are not saved.',
+        text: 'Fictional scenarios. Educational output, not professional, legal, or compliance advice. A copied link encodes selections in the URL and in browser history. Nothing is written to web storage or sent over the network.',
       }),
     ));
     root.replaceChildren(header, main, footer);
@@ -144,6 +147,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   };
 
   const go = (next: AppState, focusTarget: FocusTarget, selector?: string): void => {
+    loadToken += 1;
     note = null;
     state = next;
     pendingSelector = selector ?? null;
@@ -151,6 +155,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   };
 
   const show = (next: AppState, focusTarget: FocusTarget, selector: string | null, message: string | null): void => {
+    loadToken += 1;
     note = message;
     state = next;
     pendingSelector = selector;
@@ -168,6 +173,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       const scenario = scenarioById(button.dataset.scenarioId ?? '');
       if (!scenario) return;
       banner = null;
+      clearSelectionHash();
       go({
         screen: 'questions',
         scenarioId: scenario.id,
@@ -178,6 +184,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     }
     if (action === 'blank') {
       banner = null;
+      clearSelectionHash();
       go({ screen: 'questions', scenarioId: null, answers: {}, step: 0 }, 'step');
       return;
     }
@@ -204,7 +211,12 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
         return;
       }
       if (state.step + 1 >= rubric.criteria.length) {
-        go({ screen: 'results', scenarioId: state.scenarioId, answers: state.answers }, 'results');
+        go({
+          screen: 'results',
+          scenarioId: state.scenarioId,
+          source: state.source,
+          answers: state.answers,
+        }, 'results');
         return;
       }
       go({ ...state, step: state.step + 1 }, 'step');
@@ -214,7 +226,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       go({
         screen: 'questions',
         scenarioId: state.scenarioId,
-        source: state.source,
+        source: state.source === 'shared' ? 'shared-edited' : state.source,
         answers: state.answers,
         step: 0,
       }, 'step');
@@ -316,6 +328,21 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       }, 'question');
       return;
     }
+    if (action === 'preview-all-steps' && state.screen === 'results') {
+      const path = pathForward(rubric, state.answers);
+      if (path.mode !== 'steps' || path.steps.length < 2 || !path.target) return;
+      const criterionId = path.steps[0]?.criterionId;
+      if (!criterionId) return;
+      go({
+        screen: 'what-if',
+        scenarioId: state.scenarioId,
+        source: state.source,
+        baseline: copyAnswers(state.answers),
+        draft: copyAnswers(applyPathSteps(rubric, state.answers, path.steps)),
+        criterionId,
+      }, 'question');
+      return;
+    }
     if (action === 'next-unanswered' && state.screen === 'questions') {
       const index = nextUnansweredIndex(rubric, state.answers, state.step);
       if (index === null) return;
@@ -340,8 +367,14 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       copySelectionLink(rubric, answers);
       return;
     }
+    if (action === 'load-json') {
+      const input = document.getElementById('load-json-file');
+      if (input instanceof HTMLInputElement) input.click();
+      return;
+    }
     if (action === 'restart') {
       banner = null;
+      clearSelectionHash();
       go({ screen: 'start' }, null);
       return;
     }
@@ -456,6 +489,12 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
 
   root.addEventListener('change', (event) => {
     const target = event.target;
+    if (target instanceof HTMLInputElement && target.type === 'file') {
+      const file = target.files?.[0] ?? null;
+      target.value = '';
+      if (file) void loadSavedFile(file);
+      return;
+    }
     if (target instanceof HTMLSelectElement) {
       const action = target.dataset.action;
       if (action === 'compare-left' && state.screen === 'compare') {
@@ -477,6 +516,8 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       const criterion = rubric.criteria[state.step];
       if (!criterion || target.name !== criterion.id) return;
       applyInput(criterion, target, state.answers);
+      if (state.source === 'shared') state.source = 'shared-edited';
+      clearSelectionHash();
       const hint = document.getElementById('q-hint');
       if (hint && hasSelection(state.answers, criterion)) hint.textContent = '';
       refreshCompletion(rubric, state.answers, state.step);
@@ -488,7 +529,12 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
       const draft = copyAnswers(state.draft);
       applyInput(criterion, target, draft);
       const selector = `input[name="${CSS.escape(target.name)}"][value="${CSS.escape(target.value)}"]`;
-      go({ ...state, draft }, null, selector);
+      clearSelectionHash();
+      go({
+        ...state,
+        source: state.source === 'shared' ? 'shared-edited' : state.source,
+        draft,
+      }, null, selector);
     }
   });
 
@@ -504,21 +550,21 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   });
 
   window.addEventListener('hashchange', () => {
+    loadToken += 1;
     const parsed = decodeSelections(rubric, window.location.hash);
-    if (parsed.status === 'empty') return;
+    if (parsed.status === 'empty' || parsed.status === 'ignored') return;
     if (parsed.status !== 'applied') {
       banner = parsed.notice;
       render(null);
       return;
     }
+    banner = parsed.notice;
     const current = workingAnswers(state);
     if (current && sameMap(rubric, current, parsed.answers)) {
-      banner = parsed.notice ?? banner;
       render(null);
       return;
     }
     state = { screen: 'results', scenarioId: null, source: 'shared', answers: parsed.answers };
-    banner = parsed.notice;
     render('results');
   });
 
@@ -532,10 +578,43 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     };
   }
 
+  async function loadSavedFile(file: File): Promise<void> {
+    const token = ++loadToken;
+    const fail = (): void => {
+      if (token !== loadToken) return;
+      show(state, null, '#action-note', IMPORT_NOTICES.rejected);
+    };
+    if (file.size > MAX_IMPORT_BYTES) {
+      fail();
+      return;
+    }
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      fail();
+      return;
+    }
+    if (token !== loadToken) return;
+    const parsed = importSelections(rubric, text);
+    if (parsed.status !== 'applied') {
+      fail();
+      return;
+    }
+    banner = null;
+    clearSelectionHash();
+    show({
+      screen: 'results',
+      scenarioId: null,
+      source: 'loaded',
+      answers: parsed.answers,
+    }, 'results', '#action-note', parsed.notice ?? 'Selections loaded.');
+  }
+
   function currentQueue(current: AppState): {
     label: string;
     scenarioId: string | null;
-    source?: 'shared';
+    source?: WorkflowSource;
     answers: AnswerMap;
   } | null {
     if (current.screen === 'questions' || current.screen === 'results') {
@@ -557,7 +636,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
     return null;
   }
 
-  function queueLabel(scenarioId: string | null, source: 'shared' | undefined, answers: AnswerMap): string {
+  function queueLabel(scenarioId: string | null, source: WorkflowSource | undefined, answers: AnswerMap): string {
     const heading = selectionHeading(scenarioId, source);
     const scenario = scenarioId ? scenarioById(scenarioId) : undefined;
     if (!scenario || answersMatch(rubric, answers, scenario.answers)) return heading;
@@ -565,7 +644,7 @@ export function mount(root: HTMLElement, rubric: Rubric, scenarios: readonly Sce
   }
 
   function addQueued(
-    current: { label: string; scenarioId: string | null; source?: 'shared'; answers: AnswerMap },
+    current: { label: string; scenarioId: string | null; source?: WorkflowSource; answers: AnswerMap },
     focus: 'button' | 'card',
   ): void {
     const duplicate = portfolio.some((item) => answersMatch(rubric, item.answers, current.answers));
@@ -688,6 +767,11 @@ function refreshCompletion(rubric: Rubric, answers: AnswerMap, afterIndex: numbe
   if (jump instanceof HTMLButtonElement) {
     jump.disabled = nextUnansweredIndex(rubric, answers, afterIndex) === null;
   }
+}
+
+function clearSelectionHash(): void {
+  if (window.location.hash.length === 0) return;
+  history.replaceState(null, '', window.location.pathname + window.location.search);
 }
 
 function copySelectionLink(rubric: Rubric, answers: AnswerMap): void {
