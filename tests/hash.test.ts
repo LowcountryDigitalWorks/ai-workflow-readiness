@@ -40,11 +40,17 @@ describe('selection hash', () => {
     });
   });
 
-  it('rejects malformed and injection-shaped hashes without applying a prefix', () => {
+  it('ignores in-page fragments and other non-s1 hashes', () => {
+    for (const sample of ['#content', '#javascript:alert(1)', '<script>alert(1)</script>', '#%00']) {
+      const decoded = decodeSelections(rubric, sample);
+      expect(decoded.status, sample).toBe('ignored');
+      expect(decoded.answers, sample).toEqual({});
+      expect(decoded.notice, sample).toBeNull();
+    }
+  });
+
+  it('rejects malformed and injection-shaped s1 hashes without applying a prefix', () => {
     const samples = [
-      '<script>alert(1)</script>',
-      '#<script>alert(1)</script>',
-      '#javascript:alert(1)',
       '#s1:frequency:many-per-day"><img src=x onerror=alert(1)>',
       '#s1:frequency:many-per-day,<svg onload=alert(1)>',
       '#s1:../../etc/passwd:secret',
@@ -52,7 +58,6 @@ describe('selection hash', () => {
       '#s1:frequency:MANY-PER-DAY',
       '#s1:frequency:many-per-day,',
       '#s1:frequency:many-per-day ',
-      '#%00',
       '#s1:frequency:many-per-day%00extra',
       `s1:${'a'.repeat(2100)}`,
       '#s1:frequency:not-a-real-option%3Cscript%3E',
@@ -101,10 +106,26 @@ describe('selection hash', () => {
     expect(repeated.skipped).toBe(1);
   });
 
-  it('keeps the first copy when a question is repeated', () => {
-    const decoded = decodeSelections(rubric, '#s1:frequency:few-per-month,frequency:many-per-day');
-    expect(decoded.answers).toEqual({ frequency: 'few-per-month' });
-    expect(decoded.skipped).toBe(1);
-    expect(decoded.notice).toBe(HASH_NOTICES.partial);
+  it('rejects a repeated question key in either order', () => {
+    const forward = decodeSelections(
+      rubric,
+      '#s1:frequency:few-per-month,review:every-item,frequency:many-per-day',
+    );
+    const backward = decodeSelections(
+      rubric,
+      '#s1:frequency:many-per-day,review:every-item,frequency:few-per-month',
+    );
+    expect(backward).toEqual(forward);
+    expect(forward.status).toBe('applied');
+    expect(forward.answers).toEqual({ review: 'every-item' });
+    expect(forward.skipped).toBe(1);
+    expect(forward.notice).toBe(HASH_NOTICES.partial);
+
+    const onlyForward = decodeSelections(rubric, '#s1:frequency:few-per-month,frequency:many-per-day');
+    const onlyBackward = decodeSelections(rubric, '#s1:frequency:many-per-day,frequency:few-per-month');
+    expect(onlyBackward).toEqual(onlyForward);
+    expect(onlyForward.status).toBe('rejected');
+    expect(onlyForward.answers).toEqual({});
+    expect(onlyForward.notice).toBe(HASH_NOTICES.mismatch);
   });
 });

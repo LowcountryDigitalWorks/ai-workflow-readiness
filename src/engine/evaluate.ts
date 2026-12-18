@@ -67,8 +67,15 @@ function parseSelection(criterion: RubricCriterion, raw: AnswerValue | undefined
     }
     picked.add(item);
   }
+  const options = criterion.options.filter((option) => picked.has(option.id));
+  const mixedUnknown = options.some((option) => option.unknown) && options.length > 1;
+  if (mixedUnknown) {
+    const ids = [...unrecognized];
+    if (!ids.includes('(mixed unknown)')) ids.push('(mixed unknown)');
+    return { options: [], unrecognizedIds: ids, missing: false };
+  }
   return {
-    options: criterion.options.filter((option) => picked.has(option.id)),
+    options,
     unrecognizedIds: unrecognized,
     missing: false,
   };

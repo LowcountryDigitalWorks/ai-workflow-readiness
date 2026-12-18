@@ -39,6 +39,7 @@ describe('summary export', () => {
     expect(document.recommendation).toBe('PROCEED');
     expect(document.checklist.oversight.length).toBeGreaterThan(10);
     expect(document.selections.some((line) => line.labels.includes('Many times a day'))).toBe(true);
+    expect(document.selections.some((line) => line.optionIds.includes('many-per-day'))).toBe(true);
     expect(document.comparison).toBeUndefined();
 
     const markdown = summaryMarkdown(document);

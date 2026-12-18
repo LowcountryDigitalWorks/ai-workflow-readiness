@@ -110,9 +110,10 @@ test('shows separate score meters and a ready pilot when risk is low', async ({ 
 
 test('previews the fastest path from PREPARE into what-if', async ({ page }) => {
   await completePrefilled(page, 'Kettlewhim Pottery');
-  await expect(page.getByRole('heading', { name: 'Fastest path forward' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Smallest set of changes' })).toBeVisible();
   await expect(page.locator('#path-forward')).toHaveAttribute('data-path-mode', 'steps');
   await expect(page.locator('#path-steps li')).toHaveCount(1);
+  await expect(page.locator('#preview-all-steps')).toHaveCount(0);
   await page.getByRole('button', { name: /Preview this step\s*Does the work arrive with the same details each time/ }).click();
   await expect(page.locator('#what-if-question')).toHaveValue('input-stability');
   await expect(page.getByRole('radio', { name: 'The same fields every time', exact: true })).toBeChecked();
@@ -154,7 +155,7 @@ test('jumps to the next unanswered question and counts not sure', async ({ page 
 test('copies a selections-only hash and restores it', async ({ page }) => {
   await completePrefilled(page, 'Hearthline Hardware');
   await expect(page.locator('#share-note')).toHaveText(
-    'This link only encodes multiple-choice selections on this device.',
+    'This link encodes these selections in the URL. The browser keeps that address in its history. Nothing is written to web storage or sent over the network.',
   );
   await page.getByRole('button', { name: 'Copy link to selections', exact: true }).click();
   const hash = await page.evaluate(() => window.location.hash);
@@ -178,9 +179,19 @@ test('ignores malformed and injection-like hashes', async ({ page }) => {
     dialogs.push(dialog.message());
     void dialog.dismiss();
   });
-  const rejected = [
+  const ignored = [
     `#${encodeURIComponent('<script>alert(1)</script>')}`,
     '#javascript:alert(1)',
+    '#content',
+  ];
+  for (const hash of ignored) {
+    await page.goto(`/${hash}`);
+    await expect(page.getByRole('heading', { name: 'Choose a fictional workflow' })).toBeVisible();
+    await expect(page.locator('#share-notice')).toHaveCount(0);
+    await expect(page.locator('[data-recommendation]')).toHaveCount(0);
+    await expect(page.locator('img')).toHaveCount(0);
+  }
+  const rejected = [
     '#s1:frequency:many-per-day%22%3E%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E',
     '#s1:frequency:not-a-real-option',
   ];
@@ -240,7 +251,7 @@ test('passes axe in light and dark color schemes', async ({ page }) => {
   expect(dark).toBe('rgb(18, 17, 15)');
   await expectNoSeriousAxe(page);
   await completePrefilled(page, 'Quillbark Outfitters');
-  await expect(page.getByRole('heading', { name: 'Fastest path forward' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Smallest set of changes' })).toBeVisible();
   await expectNoSeriousAxe(page);
   await page.getByRole('button', { name: /Preview this step/ }).first().click();
   await expectNoSeriousAxe(page);

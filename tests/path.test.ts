@@ -211,6 +211,51 @@ describe('path forward', () => {
     expect(holdStepNote(rubric, prepare.steps[0] ?? { criterionId: 'review', from: [], to: [] })).toBeNull();
   });
 
+  it('drops non-iterable answers instead of throwing', () => {
+    const weird = {
+      frequency: 'many-per-day',
+      information: 5,
+      review: { id: 'every-item' },
+      destination: ['internal', 1],
+    } as unknown as Answers;
+    expect(() => pathForward(rubric, weird)).not.toThrow();
+    expect(() => applyPathSteps(rubric, weird, [])).not.toThrow();
+    expect(() => pathForward(rubric, undefined as unknown as Answers)).not.toThrow();
+    expect(() => pathForward(rubric, null as unknown as Answers)).not.toThrow();
+    expect(pathForward(rubric, weird)).toEqual(pathForward(rubric, { frequency: 'many-per-day' }));
+  });
+
+  it('applies a multi-step HOLD or PREPARE path as one cumulative change', () => {
+    const hold: Answers = {
+      frequency: 'many-per-day',
+      repetition: 'mostly-same',
+      documentation: 'used-sop',
+      'input-stability': 'same-fields',
+      'staff-grip': 'follow',
+      review: 'none-yet',
+      impact: 'outcome-could-change',
+      destination: 'automatic',
+      information: ['children'],
+    };
+    const cases = [hold, {}];
+    expect(evaluate(rubric, hold).recommendation).toBe('HOLD');
+    expect(evaluate(rubric, {}).recommendation).toBe('PREPARE');
+    for (const answers of cases) {
+      const before = evaluate(rubric, answers);
+      const path = pathForward(rubric, answers);
+      expect(path.mode).toBe('steps');
+      expect(path.steps.length).toBeGreaterThanOrEqual(2);
+      expect(path.target).not.toBeNull();
+      const combined = evaluate(rubric, applyPathSteps(rubric, answers, path.steps));
+      expect(combined.recommendation).toBe(path.target);
+      expect(RANK[combined.recommendation]).toBeGreaterThan(RANK[before.recommendation]);
+      for (const step of path.steps) {
+        const alone = evaluate(rubric, applyPathSteps(rubric, answers, [step]));
+        expect(alone.recommendation).toBe(before.recommendation);
+      }
+    }
+  });
+
   it('keeps the stronger result on the same precedence walk', () => {
     const path = pathForward(rubric, answersFor('buttonlark-homework-club'));
     const after: Evaluation = evaluate(rubric, applyPathSteps(rubric, answersFor('buttonlark-homework-club'), path.steps));
