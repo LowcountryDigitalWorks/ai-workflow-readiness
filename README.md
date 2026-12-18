@@ -1,6 +1,6 @@
 # AI Workflow Readiness
 
-Educational demo. A person chooses one fictional workflow, or starts blank, and answers with selections only. The page shows three separate scores — opportunity, readiness, and risk — each from 0 to 100 with a band, plus one recommendation: PROCEED, PILOT, PREPARE, or HOLD. The scores are never blended into one number. Two workflows can be compared side by side, and a what-if keeps the current answers as a fixed baseline while one selection changes.
+Educational demo. A person chooses one fictional workflow, or starts blank, and answers with selections only. The page shows three separate scores — opportunity, readiness, and risk — each from 0 to 100 with a band, plus one recommendation: PROCEED, PILOT, PREPARE, or HOLD. The scores are never blended into one number. Two workflows can be compared side by side, and a what-if keeps the current answers as a fixed baseline while one selection changes. A path forward lists up to three selection changes that would move the recommendation to a stronger tier. A link can carry those selections in the page hash.
 
 ## What it is
 
@@ -39,6 +39,26 @@ Compare two scenarios uses the same difference. The left list is the baseline an
 ## Checklist and download
 
 The pre-pilot checklist is three sentences from the selected review, destination, information, and flags, plus the risk score. It is a classroom list, not a sign-off. The Markdown and JSON downloads contain the selections, the three scores and bands, the recommendation, the checklist, and the main reasons. A what-if or comparison download also contains the baseline selections and the per-score change. The file is built with `Blob` and a blob URL. The page does not call another origin to create it.
+
+## Path forward
+
+`pathForward` in `src/engine/path.ts` reads the current selections and searches for the smallest set of selection changes, at most three, that reaches a stronger recommendation: HOLD toward PREPARE, PREPARE toward PILOT, or PILOT toward PROCEED. A one-step change that reaches a still stronger tier is preferred. The search scores each candidate with `evaluate`, so HOLD precedence stays in `PRECEDENCE_STEPS` and the three scores are never added together. The results page lists those steps. Choosing one opens what-if with that exact change against the current selections, including the per-score deltas and the rule-trace diff.
+
+When the recommendation is already PROCEED and risk is in the low band, the page shows "Ready for bounded pilot" and the guardrails to keep: no sensitive-data or high-impact option, the review step, the destination, the information limits, and the risk score. PROCEED with moderate risk (a score of 40) keeps the same guardrails and says the risk is still within the proceed bar.
+
+If no set of three changes can move the recommendation, the page says so and leaves the selections as they are.
+
+## Selection link
+
+Copy link to selections writes only rubric question and option ids into the URL hash, for example `#s1:frequency:many-per-day,information:ordinary+contact`. The page does not add a scenario name, a score, or any other field. Nothing is written to web storage, and the page does not send the hash anywhere. Opening the link reads the hash locally, checks every id against `rubric.v1.json`, and ignores a token that is not in the rubric. A hash that does not match the selections grammar, including strings that look like markup, is ignored and the page shows a short notice that nothing was changed. The notice does not repeat the hash.
+
+## Progress, meters, and theme
+
+Each question screen and the results screen show how many questions are answered, blank, or "Not sure". Next unanswered moves to the next blank or unknown question. Each of the three scores has its own meter, band label, and `aria-valuetext`. The meters are not combined. Colors follow `prefers-color-scheme`. The type is a system font stack. No font file or image is loaded from another origin.
+
+## Static build
+
+The production build sets Vite `base` to `./`. Script, style, and icon URLs in `dist/index.html` are relative to the page, so a static host can serve that folder from a subpath. The content security policy is unchanged. This repository does not deploy.
 
 ## Run locally
 

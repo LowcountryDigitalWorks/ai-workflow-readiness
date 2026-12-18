@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { compareEvaluations, evaluate, formatChange, holdQuestionIds } from '../engine';
-import type { Evaluation, EvaluationComparison, TraceChange, TraceEntry } from '../engine';
+import { compareEvaluations, evaluate, formatChange, holdQuestionIds, pathForward } from '../engine';
+import type { Evaluation, EvaluationComparison, PathStep, TraceChange, TraceEntry } from '../engine';
 import { checklistFor, type PrePilotChecklist } from '../plan/checklist';
+import { completionCounts, nextUnansweredIndex } from '../plan/progress';
 import { summaryLines, traceAmount } from '../plan/summary';
 import type { Rubric, RubricCriterion, ScoreName } from '../rubric/types';
 import { SCORE_NAMES } from '../rubric/types';
@@ -31,6 +32,11 @@ export function workflowName(scenarioId: string | null): string {
   return scenarioById(scenarioId ?? '')?.business ?? 'Blank workflow';
 }
 
+export function selectionHeading(scenarioId: string | null, source: 'shared' | undefined): string {
+  if (source === 'shared') return 'Shared selections';
+  return workflowName(scenarioId);
+}
+
 function localDateStamp(): string {
   return new Date().toLocaleDateString(undefined, {
     year: 'numeric',
@@ -52,6 +58,119 @@ function deltaSentence(rubric: Rubric, comparison: EvaluationComparison): string
     return `${title} ${score.baseline} to ${score.current} (${formatChange(score.delta)})`;
   });
   return `What changed from the baseline: ${parts.join('. ')}. ${recommendationShift(comparison)}.`;
+}
+
+function completionBlock(rubric: Rubric, answers: AnswerMap, afterIndex: number): HTMLElement {
+  const counts = completionCounts(rubric, answers);
+  const next = nextUnansweredIndex(rubric, answers, afterIndex);
+  const button = el('button', {
+    className: 'secondary',
+    text: 'Next unanswered',
+    attrs: { type: 'button', id: 'next-unanswered', 'data-action': 'next-unanswered' },
+  });
+  if (next === null) button.disabled = true;
+  return el('div', { className: 'completion' },
+    el('p', {
+      className: 'progress-label',
+      attrs: { id: 'completion-count' },
+      text: `${counts.answered} answered, ${counts.blank} blank, ${counts.unknown} not sure`,
+    }),
+    button,
+  );
+}
+
+export function shareBox(): HTMLElement {
+  return el('div', { className: 'share-box' },
+    el('button', {
+      className: 'secondary',
+      text: 'Copy link to selections',
+      attrs: { type: 'button', id: 'copy-link', 'data-action': 'copy-link' },
+    }),
+    el('p', {
+      className: 'fine',
+      attrs: { id: 'share-note' },
+      text: 'This link only encodes multiple-choice selections on this device.',
+    }),
+    el('p', { className: 'hint', attrs: { id: 'share-status', role: 'status' } }),
+  );
+}
+
+function optionLabels(criterion: RubricCriterion, ids: readonly string[]): string {
+  if (ids.length === 0) return 'unanswered';
+  return ids
+    .map((id) => criterion.options.find((option) => option.id === id)?.label ?? id)
+    .join(', ');
+}
+
+function pathPanel(rubric: Rubric, answers: AnswerMap): HTMLElement {
+  const path = pathForward(rubric, answers);
+  const section = el('section', {
+    className: 'path-forward',
+    attrs: {
+      id: 'path-forward',
+      'data-path-mode': path.mode,
+      'data-low-risk': path.lowRisk ? 'true' : 'false',
+      'aria-labelledby': 'path-title',
+    },
+  });
+  if (path.mode === 'ready' && path.lowRisk) {
+    section.append(
+      el('h2', { text: 'Ready for bounded pilot', attrs: { id: 'path-title' } }),
+      el('p', {
+        text: 'This workflow is PROCEED and risk is in the low band. These guardrails are the selections to keep in place for a bounded pilot.',
+      }),
+      el('ul', { attrs: { id: 'guardrails' } }, ...path.guardrails.map((line) => el('li', { text: line }))),
+    );
+    return section;
+  }
+  if (path.mode === 'ready') {
+    section.append(
+      el('h2', { text: 'PROCEED guardrails', attrs: { id: 'path-title' } }),
+      el('p', {
+        text: 'This workflow is already PROCEED. Risk is moderate and still meets the bar. These guardrails are the selections to keep in place.',
+      }),
+      el('ul', { attrs: { id: 'guardrails' } }, ...path.guardrails.map((line) => el('li', { text: line }))),
+    );
+    return section;
+  }
+  section.append(el('h2', { text: 'Fastest path forward', attrs: { id: 'path-title' } }));
+  if (path.mode === 'blocked' || path.steps.length === 0 || !path.target) {
+    section.append(el('p', {
+      attrs: { id: 'path-empty' },
+      text: 'No change of up to three selections moves this result to a stronger recommendation. Precedence is unchanged, and the three scores stay separate.',
+    }));
+    return section;
+  }
+  const noun = path.steps.length === 1 ? 'change' : 'changes';
+  section.append(
+    el('p', {
+      text: `These ${path.steps.length} selection ${noun} are the smallest set that moves ${path.recommendation} to ${path.target}. Each score stays on its own row. Select a step to preview that one change.`,
+    }),
+    el('ol', { attrs: { id: 'path-steps' } }, ...path.steps.map((step) => pathStep(rubric, step))),
+  );
+  return section;
+}
+
+function pathStep(rubric: Rubric, step: PathStep): HTMLElement {
+  const criterion = rubric.criteria.find((item) => item.id === step.criterionId);
+  const prompt = criterion?.prompt ?? step.criterionId;
+  const from = criterion ? optionLabels(criterion, step.from) : step.from.join(', ');
+  const to = criterion ? optionLabels(criterion, step.to) : step.to.join(', ');
+  const label = `Preview this step: ${prompt}. From ${from} to ${to}.`;
+  return el('li', {},
+    el('button', {
+      className: 'secondary',
+      text: prompt,
+      attrs: {
+        type: 'button',
+        'data-action': 'preview-step',
+        'data-criterion-id': step.criterionId,
+        'data-to': step.to.join('+'),
+        'aria-label': label,
+      },
+    }),
+    el('p', { text: `From ${from} to ${to}.` }),
+  );
 }
 
 function choiceControls(criterion: RubricCriterion, answers: AnswerMap): HTMLElement[] {
@@ -181,15 +300,17 @@ export function renderQuestions(main: HTMLElement, rubric: Rubric, state: Questi
   const criterion = rubric.criteria[state.step];
   if (!criterion) return;
   const scenario = state.scenarioId ? scenarioById(state.scenarioId) : undefined;
-  const heading = scenario ? scenario.business : 'Blank workflow';
+  const heading = selectionHeading(state.scenarioId, state.source);
+  const eyebrow = state.source === 'shared'
+    ? 'Selections from this link'
+    : scenario
+      ? `Fictional example · ${scenario.family}`
+      : 'Your selections';
   const intro: Node[] = [
-    el('p', {
-      className: 'eyebrow',
-      text: scenario ? `Fictional example · ${scenario.family}` : 'Your selections',
-    }),
+    el('p', { className: 'eyebrow', text: eyebrow }),
     el('h2', { text: heading, attrs: { id: 'step-title', tabindex: '-1' } }),
   ];
-  if (scenario) intro.push(el('p', { text: scenario.summary }));
+  if (scenario && state.source !== 'shared') intro.push(el('p', { text: scenario.summary }));
   const last = state.step + 1 === rubric.criteria.length;
   const progressLabel = `Question ${state.step + 1} of ${rubric.criteria.length}`;
   const nav = el('div', { className: 'nav' });
@@ -206,6 +327,7 @@ export function renderQuestions(main: HTMLElement, rubric: Rubric, state: Questi
   }));
   main.append(
     ...intro,
+    completionBlock(rubric, state.answers, state.step),
     el('p', { className: 'progress-label', attrs: { id: 'progress-label' }, text: progressLabel }),
     el('progress', {
       attrs: {
@@ -222,6 +344,7 @@ export function renderQuestions(main: HTMLElement, rubric: Rubric, state: Questi
       el('p', { className: 'hint', attrs: { id: 'q-hint', role: 'status' } }),
     ),
     nav,
+    shareBox(),
     el('button', {
       className: 'text-button',
       text: 'Choose another workflow',
@@ -230,18 +353,41 @@ export function renderQuestions(main: HTMLElement, rubric: Rubric, state: Questi
   );
 }
 
-function scoreCard(rubric: Rubric, result: Evaluation, score: ScoreName): HTMLElement {
-  const block = result[score];
-  const copy = rubric.scoreCopy[score];
+function scoreMeter(title: string, score: number, band: string): HTMLElement {
   const meter = el('meter', {
-    text: `${block.score} out of 100`,
+    className: 'sr-only',
+    text: `${score} out of 100, ${band} band`,
     attrs: {
       min: '0',
       max: '100',
-      value: String(block.score),
-      'aria-label': `${copy.title} score ${block.score} out of 100`,
+      value: String(score),
+      'data-band': band,
+      'aria-label': `${title} score ${score} out of 100`,
+      'aria-valuetext': `${title} ${score} out of 100, ${band} band`,
     },
   });
+  const fill = el('span', { className: 'meter-fill', attrs: { 'data-value': String(score) } });
+  return el('div', { className: 'meter-block' },
+    el('div', { className: 'meter-visual', attrs: { 'aria-hidden': 'true' } },
+      el('div', { className: 'meter-track' },
+        el('span', { className: 'zone zone-low' }),
+        el('span', { className: 'zone zone-moderate' }),
+        el('span', { className: 'zone zone-high' }),
+        fill,
+      ),
+      el('div', { className: 'meter-scale' },
+        el('span', { text: 'low' }),
+        el('span', { text: 'moderate' }),
+        el('span', { text: 'high' }),
+      ),
+    ),
+    meter,
+  );
+}
+
+function scoreCard(rubric: Rubric, result: Evaluation, score: ScoreName): HTMLElement {
+  const block = result[score];
+  const copy = rubric.scoreCopy[score];
   return el('article', {
     className: 'score-card',
     attrs: { id: `score-${score}`, 'data-score': String(block.score), 'aria-labelledby': `label-${score}` },
@@ -252,7 +398,7 @@ function scoreCard(rubric: Rubric, result: Evaluation, score: ScoreName): HTMLEl
     el('span', { className: 'outof', text: ' / 100' }),
   ),
   el('p', { className: 'band', text: `Band: ${block.band}` }),
-  meter,
+  scoreMeter(copy.title, block.score, block.band),
   el('p', { text: copy.summary }));
 }
 
@@ -283,7 +429,7 @@ const SCREEN_CHECKLIST_IDS = {
 
 function renderPrintSheet(
   rubric: Rubric,
-  scenario: Scenario | undefined,
+  name: string,
   result: Evaluation,
   answers: AnswerMap,
   deltaNote: string | null,
@@ -296,7 +442,7 @@ function renderPrintSheet(
   },
   el('p', { className: 'print-kicker', text: 'Educational demo' }),
   el('h1', { text: 'AI Workflow Readiness', attrs: { id: 'print-title' } }),
-  el('h2', { text: scenario ? scenario.business : 'Blank workflow', attrs: { id: 'print-scenario' } }),
+  el('h2', { text: name, attrs: { id: 'print-scenario' } }),
   el('p', { text: localDateStamp(), attrs: { id: 'print-date' } }),
   el('h2', { text: 'Recommendation' }),
   el('p', {
@@ -359,14 +505,19 @@ function traceToggle(count: number): HTMLButtonElement {
 
 export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultState): void {
   const scenario = state.scenarioId ? scenarioById(state.scenarioId) : undefined;
+  const name = selectionHeading(state.scenarioId, state.source);
   const result = evaluate(rubric, state.answers);
   const copy = rubric.recommendationCopy[result.recommendation];
   const checklist = checklistFor(rubric, state.answers, result);
+  const eyebrow = state.source === 'shared'
+    ? 'Selections from this link'
+    : scenario
+      ? `Fictional example · ${scenario.family}`
+      : 'Your selections';
   const screen = el('div', { className: 'screen-results' },
-    scenario
-      ? el('p', { className: 'eyebrow', text: `Fictional example · ${scenario.family}` })
-      : el('p', { className: 'eyebrow', text: 'Your selections' }),
-    el('p', { className: 'result-name', text: scenario ? scenario.business : 'Blank workflow' }),
+    el('p', { className: 'eyebrow', text: eyebrow }),
+    el('h2', { className: 'result-name', text: name }),
+    completionBlock(rubric, state.answers, -1),
     el('section', { attrs: { 'aria-labelledby': 'rec-title' } },
       el('h2', { text: 'Recommendation', attrs: { id: 'rec-title', tabindex: '-1' } }),
       el('p', {
@@ -384,6 +535,7 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
       el('p', { text: 'Opportunity, readiness, and risk are not added together and not averaged.' }),
       el('div', { className: 'scores' }, ...SCORE_NAMES.map((score) => scoreCard(rubric, result, score))),
     ),
+    pathPanel(rubric, state.answers),
     el('section', { attrs: { 'aria-labelledby': 'checklist-title' } },
       el('h2', { text: 'Pre-pilot checklist', attrs: { id: 'checklist-title' } }),
       el('p', { text: 'These three lines come from the selections. They are a classroom checklist, not a sign-off.' }),
@@ -405,8 +557,9 @@ export function renderResults(main: HTMLElement, rubric: Rubric, state: ResultSt
       actionButton('Review answers', 'review'),
       actionButton('Choose another workflow', 'restart', false),
     ),
+    shareBox(),
   );
-  main.append(renderPrintSheet(rubric, scenario, result, state.answers, null), screen);
+  main.append(renderPrintSheet(rubric, name, result, state.answers, null), screen);
 }
 
 function renderDelta(rubric: Rubric, comparison: EvaluationComparison): HTMLElement {
@@ -498,7 +651,7 @@ function renderDiff(
 }
 
 export function renderWhatIf(main: HTMLElement, rubric: Rubric, state: WhatIfState): void {
-  const scenario = state.scenarioId ? scenarioById(state.scenarioId) : undefined;
+  const name = selectionHeading(state.scenarioId, state.source);
   const criterion = rubric.criteria.find((item) => item.id === state.criterionId) ?? rubric.criteria[0];
   if (!criterion) return;
   const baseline = evaluate(rubric, state.baseline);
@@ -544,7 +697,7 @@ export function renderWhatIf(main: HTMLElement, rubric: Rubric, state: WhatIfSta
   const screen = el('div', { className: 'screen-results' },
     el('p', { className: 'eyebrow', text: 'What-if' }),
     el('h2', {
-      text: scenario ? scenario.business : 'Blank workflow',
+      text: name,
       attrs: { id: 'step-title', tabindex: '-1' },
     }),
     el('p', {
@@ -568,12 +721,13 @@ export function renderWhatIf(main: HTMLElement, rubric: Rubric, state: WhatIfSta
       scenarioId: null,
     }),
     nav,
+    shareBox(),
   );
   const note = comparison.traceChanges.length === 0 && comparison.scores.every((score) => score.delta === 0)
     ? null
     : deltaSentence(rubric, comparison);
   main.append(
-    renderPrintSheet(rubric, scenario, current, state.draft, note),
+    renderPrintSheet(rubric, name, current, state.draft, note),
     screen,
   );
 }

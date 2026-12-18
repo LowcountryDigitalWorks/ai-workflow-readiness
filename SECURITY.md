@@ -53,6 +53,8 @@ The print summary calls `window.print()` from this site's script. That stays ins
 
 The summary download creates a blob URL and clicks a link with a `download` attribute. That is not a connection, so `connect-src 'none'` stays as written. The browser tests fail if that click reports a content-security-policy violation.
 
+Copy link to selections puts rubric question and option ids in the URL hash and can place that URL on the clipboard. The hash is not a connection, a form post, or a web-storage write. The page reads a hash only to restore selections, and it drops tokens that are not ids in the rubric. Anyone who can see the address bar can see those ids. The page does not add a `<base>` element. `style-src 'self'` still disallows inline style attributes, so score meters set their width from stylesheet rules.
+
 ## Pre-push scan
 
 `scripts/prepush-scan.sh` is a local fail-closed gate. Run it and require exit 0 before every push.

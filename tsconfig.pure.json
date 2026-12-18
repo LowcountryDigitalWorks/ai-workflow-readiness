@@ -8,6 +8,7 @@
     "src/engine/**/*.ts",
     "src/plan/**/*.ts",
     "src/rubric/**/*.ts",
-    "src/scenarios/**/*.ts"
+    "src/scenarios/**/*.ts",
+    "src/share/**/*.ts"
   ]
 }
