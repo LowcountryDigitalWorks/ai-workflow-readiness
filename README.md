@@ -1,6 +1,6 @@
 # AI Workflow Readiness
 
-AI Workflow Readiness is a local educational page for someone looking at a repeated small-business task. You choose a fictional workflow or start blank, answer with selections only, and read three separate scores — opportunity, readiness, and risk — plus one recommendation: PROCEED, PILOT, PREPARE, or HOLD. The scores are never blended, and nothing you select is stored or sent.
+AI Workflow Readiness is a local educational page for someone looking at a repeated small-business task. You choose a fictional workflow or start blank, answer with selections only, and read three separate scores — opportunity, readiness, and risk — plus one recommendation: PROCEED, PILOT, PREPARE, or HOLD. The scores are never blended. The page does not write selections to web storage and does not send them over the network. A copied link places those selection ids in the URL hash, and the browser keeps that URL in its history.
 
 ## Try it in three steps
 
@@ -20,6 +20,8 @@ AI Workflow Readiness is a local educational page for someone looking at a repea
 | Compare difference | `src/engine/compare.ts`, `src/plan/lesson.ts` |
 | What-if and path forward | `src/engine/path.ts` |
 | Downgrade check | `src/engine/fragility.ts` |
+| Decision margins | `src/plan/margin.ts`, `src/plan/threshold.ts` |
+| Portfolio print brief | `src/ui/portfolio.ts`, `src/style.css` |
 | Portfolio queue and sequencing | `src/ui/portfolio.ts`, `src/plan/portfolio.ts`, `src/engine/sequence.ts` |
 | Portfolio quadrant | `src/ui/quadrant.ts`, `src/plan/quadrant.ts` |
 | Decision thresholds and Markdown copy | `src/ui/threshold.ts`, `src/plan/threshold.ts`, `src/ui/copy-text.ts` |
@@ -90,6 +92,10 @@ If no set of three changes can move the recommendation, the page says so and lea
 
 `fragilityChecks` in `src/engine/fragility.ts` runs only when the recommendation is PROCEED or PILOT. It tries each legal change to a single question and keeps changes that move the recommendation to a weaker tier: PROCEED toward PILOT, PREPARE, or HOLD, or PILOT toward PREPARE or HOLD. It keeps at most three, one question each, with the larger drop first. Each score is reported as its own before and after value. Choosing a change opens what-if with that one change against the current selections. PREPARE and HOLD do not get this list. Precedence stays in `PRECEDENCE_STEPS`, and the three scores are not added together.
 
+## Decision margins
+
+The results page opens a Decision margins disclosure beside the three scores. For each score it states the exact point distance to the next cutoff, using the same sentence as the scale under that score. A second line names the `PRECEDENCE_STEPS` gate that fired: a HOLD flag, the risk floor, the PROCEED cutoffs, the PILOT cutoffs, or a missed pilot cutoff. It then lists at most three single answers that, moved one step, land closest to a weaker recommendation. One step is the neighboring option on a single-select question, or adding or removing one option on a multi-select question. A change that drops the recommendation is closer than a change that only narrows the gap. HOLD has no downgrade list, because it is already the last step. The disclosure is read-only. Weights and `PRECEDENCE_STEPS` are unchanged, and the three scores are not added together.
+
 ## Portfolio
 
 The portfolio holds at most four workflows. Add one from the fictional list on the portfolio screen, or add the selections currently on screen, including a what-if draft. The queue stays in the tab. Nothing is written to web storage. When nothing is queued, the three sequencing groups are hidden. One line says nothing is queued yet, and Load a starter set of four queues Plimwort Salon, Quillbark Outfitters, Kettlewhim Pottery, and Buttonlark Homework Club, one for each recommendation. Each library button shows the work type and the family. Each row shows the three scores and bands, the recommendation, the HOLD blockers that are active (a fired flag, and the risk line when risk is at or above the hold threshold), and a sequencing group. The group is the label of the precedence step that fired:
@@ -98,7 +104,7 @@ The portfolio holds at most four workflows. Add one from the fictional list on t
 - `prepare` is **Prepare Next**.
 - `sensitive-or-high-impact-flag` and `risk-at-or-above-hold-threshold` are **Hold / Rescope**.
 
-The page lists Pilot First, then Prepare Next, then Hold / Rescope. Inside a group, a stronger recommendation comes first, then lower risk, then higher opportunity, then higher readiness. When at least one workflow is queued, a chart plots opportunity across and readiness up, with dashed lines at the pilot and proceed cutoffs. Each workflow is a different shape for its recommendation, with a short label and an edge that shows the risk band. Choosing a marker moves focus to that workflow's card. Remove drops a row. Reload in walkthrough opens that workflow at question 1. Download portfolio Markdown, Copy Markdown, and Download portfolio JSON build the matrix in memory. The Markdown line for each workflow includes a quadrant note taken from its opportunity and readiness scores. The file does not add the three scores together.
+The page lists Pilot First, then Prepare Next, then Hold / Rescope. Inside a group, a stronger recommendation comes first, then lower risk, then higher opportunity, then higher readiness. When at least one workflow is queued, a chart plots opportunity across and readiness up, with dashed lines at the pilot and proceed cutoffs. Each workflow is a different shape for its recommendation, with a short label and an edge that shows the risk band. Choosing a marker moves focus to that workflow's card. Remove drops a row. Reload in walkthrough opens that workflow at question 1. Print portfolio brief opens the browser print dialog. The printed page keeps the portfolio heading, the quadrant chart, and the sequencing groups that have a workflow, and it hides the library, the download buttons, and the row actions. Download portfolio Markdown, Copy Markdown, and Download portfolio JSON build the matrix in memory. The Markdown line for each workflow includes a quadrant note taken from its opportunity and readiness scores. The file does not add the three scores together.
 
 ## How scoring works
 
@@ -110,7 +116,7 @@ The start screen lists the fictional workflows with a work-type filter. The chip
 
 ## Load saved JSON
 
-Load saved JSON, on the landing page and on the results page, reads a JSON summary that this page downloaded. The control is a button and a file input. There is no text field. The page reads the file with `file.text()` and keeps the text in memory. It does not upload the file. The reader accepts a document only when it is at most 64 KB and its `selections` list yields known question ids and known option ids from `rubric.v1.json`. Single-select questions keep one option. Multi-select questions keep known options, and Not sure cannot be combined with another option. Option ids are preferred. If a line has no option ids, a label is used only when it matches that question's rubric label exactly. Every other field is ignored, including names, prompts, and scores, and those strings are never shown. Keys named `__proto__`, `constructor`, and `prototype` are dropped. A file that is empty, too large, or does not yield a selection leaves the current answers in place and shows a short notice. The notice does not repeat the file.
+Load saved JSON, on the landing page and on the results page, reads a JSON summary that this page downloaded. The control is a button and a file input. There is no text field. The page reads the file with `file.text()` and keeps the text in memory. It does not upload the file. The reader accepts a document only when it is at most 64 KB and its `selections` list yields known question ids and known option ids from `rubric.v1.json`. A file that also contains an unrecognized id, a repeated question, or two entries that cannot both be kept still loads the entries that are valid, and the notice says those skipped entries were unrecognized, duplicated, or in conflict. Single-select questions keep one option. Multi-select questions keep known options, and Not sure cannot be combined with another option. Option ids are preferred. If a line has no option ids, a label is used only when it matches that question's rubric label exactly. Every other field is ignored, including names, prompts, and scores, and those strings are never shown. Keys named `__proto__`, `constructor`, and `prototype` are dropped. A file that is empty, too large, or does not yield a selection leaves the current answers in place and shows a short notice. The notice does not repeat the file.
 
 ## Progress, meters, and theme
 

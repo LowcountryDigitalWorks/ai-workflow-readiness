@@ -74,6 +74,25 @@ describe('selections JSON import', () => {
     expect(forward.notice ?? '').not.toContain('onerror');
   });
 
+  it('returns a neutral notice when a criterion is listed twice', () => {
+    const imported = importSelections(rubric, JSON.stringify({
+      selections: [
+        { criterionId: 'frequency', optionIds: ['many-per-day'] },
+        { criterionId: 'frequency', optionIds: ['few-per-month'] },
+        { criterionId: 'repetition', optionIds: ['mostly-same'] },
+      ],
+    }));
+    expect(imported.status).toBe('applied');
+    expect(imported.skipped).toBeGreaterThan(0);
+    expect(imported.answers).toEqual({ repetition: 'mostly-same' });
+    expect(imported.notice).toBe(
+      'Some selections in the file were skipped because an entry was unrecognized, duplicated, or in conflict.',
+    );
+    expect(imported.notice).toBe(IMPORT_NOTICES.partial);
+    expect(imported.notice ?? '').not.toContain('not in this rubric');
+    expect(imported.notice ?? '').not.toContain('few-per-month');
+  });
+
   it('leaves nothing applied for empty, oversized, or hostile documents', () => {
     const samples = [
       '',

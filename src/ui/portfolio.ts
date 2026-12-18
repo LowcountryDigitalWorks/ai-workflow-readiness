@@ -40,7 +40,17 @@ export function renderPortfolio(
   },
   el('h2', { text: 'Portfolio matrix', attrs: { id: 'portfolio-title', tabindex: '-1' } }),
   el('p', {
+    className: 'no-print',
     text: `Queue up to ${document.limit} workflows from the fictional list or from the selections you are scoring. The queue stays in this tab and is not saved. Each workflow keeps its own opportunity, readiness, and risk scores. Sequencing follows the precedence step that fired.`,
+  }),
+  el('p', {
+    className: 'print-only print-kicker',
+    text: 'Educational demo',
+  }),
+  el('p', {
+    className: 'print-only',
+    attrs: { id: 'portfolio-brief-note' },
+    text: 'Portfolio executive brief. Opportunity, readiness, and risk stay on separate rows and are not added together. Sequencing follows the precedence step that fired.',
   }),
   el('p', {
     attrs: { id: 'portfolio-count' },
@@ -54,6 +64,7 @@ export function renderPortfolio(
         text: 'Nothing queued yet. Add up to four fictional workflows below to see how they sequence.',
       }),
       el('button', {
+        className: 'no-print',
         text: 'Load a starter set of four',
         attrs: { type: 'button', id: 'portfolio-starter', 'data-action': 'portfolio-starter' },
       }),
@@ -73,7 +84,11 @@ export function renderPortfolio(
       const rows = document.workflows.filter((item) => item.sequencingGroup === group);
       const block = el('section', {
         className: 'portfolio-group',
-        attrs: { 'data-sequencing-group': group, 'aria-labelledby': groupHeadingId(group) },
+        attrs: {
+          'data-sequencing-group': group,
+          'data-empty': rows.length === 0 ? 'true' : 'false',
+          'aria-labelledby': groupHeadingId(group),
+        },
       },
       el('h3', { text: group, attrs: { id: groupHeadingId(group) } }),
       );
@@ -85,20 +100,27 @@ export function renderPortfolio(
       section.append(block);
     }
   }
-  const downloads = el('div', { className: 'nav' },
+  const downloads = el('div', { className: 'nav no-print' },
     downloadButton('Download portfolio Markdown', 'download-portfolio-md'),
     downloadButton('Copy Markdown', 'copy-md'),
     downloadButton('Download portfolio JSON', 'download-portfolio-json'),
     el('p', { className: 'copy-status', attrs: { id: 'copy-status', role: 'status' } }),
   );
+  if (document.workflows.length > 0) {
+    downloads.append(el('button', {
+      className: 'secondary',
+      text: 'Print portfolio brief',
+      attrs: { type: 'button', id: 'print-portfolio', 'data-action': 'print' },
+    }));
+  }
   if (document.workflows.length === 0) {
     downloads.querySelectorAll('button').forEach((button) => {
       if (button instanceof HTMLButtonElement) button.disabled = true;
     });
   }
   section.append(
-    el('h3', { text: 'Add a fictional workflow' }),
-    el('ul', { className: 'scenario-list', attrs: { id: 'portfolio-library' } }, ...library.map((choice) => {
+    el('h3', { className: 'no-print', text: 'Add a fictional workflow' }),
+    el('ul', { className: 'scenario-list no-print', attrs: { id: 'portfolio-library' } }, ...library.map((choice) => {
       const button = el('button', {
         className: 'scenario',
         attrs: {
@@ -116,7 +138,7 @@ export function renderPortfolio(
     })),
     downloads,
     el('button', {
-      className: 'text-button',
+      className: 'text-button no-print',
       text: 'Choose a workflow',
       attrs: { type: 'button', 'data-action': 'restart' },
     }),
